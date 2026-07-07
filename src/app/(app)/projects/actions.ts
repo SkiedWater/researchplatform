@@ -1,0 +1,171 @@
+'use server'
+
+import { redirect } from 'next/navigation'
+import { createClient } from '@/lib/supabase/server'
+
+const PROJECT_ROLES = ['lead', 'editor', 'commenter', 'viewer'] as const
+const UUID_RE = /^[0-9a-f-]{36}$/i
+
+async function requireUser() {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) redirect('/login')
+  return { supabase, user: user! }
+}
+
+// RLS enforces: caller must be a member of the team; trigger makes them lead.
+export async function createProject(teamId: string, formData: FormData) {
+  if (!UUID_RE.test(teamId)) redirect('/')
+  const title = String(formData.get('title') ?? '').trim()
+  const description = String(formData.get('description') ?? '').trim()
+  if (!title || title.length > 120) {
+    redirect(`/teams/${teamId}?error=` + encodeURIComponent('Project title is required (max 120 characters).'))
+  }
+
+  const { supabase, user } = await requireUser()
+
+  // Id generated here: INSERT...RETURNING would race the membership trigger
+  // that the SELECT policy depends on (same pattern as createTeam).
+  const id = crypto.randomUUID()
+  const { error } = await supabase.from('projects').insert({
+    id,
+    team_id: teamId,
+    title,
+    description: description || null,
+    created_by: user.id,
+  })
+  if (error) {
+    redirect(`/teams/${teamId}?error=` + encodeURIComponent(error.message))
+  }
+  redirect(`/projects/${id}`)
+}
+
+// Lead-only via RLS, which also verifies the person being added is already a
+// member of the project's team — the invite gate cannot be bypassed here.
+export async function addProjectMember(projectId: string, formData: FormData) {
+  if (!UUID_RE.test(projectId)) redirect('/')
+  const back = (q: string) => redirect(`/projects/${projectId}?` + q)
+
+  const userId = String(formData.get('user_id') ?? '')
+  const role = String(formData.get('role') ?? '')
+  if (!UUID_RE.test(userId) || !PROJECT_ROLES.includes(role as never)) {
+    back('error=' + encodeURIComponent('Pick a person and a role.'))
+  }
+
+  const { supabase, user } = await requireUser()
+  const { error } = await supabase
+    .from('project_members')
+    .insert({ project_id: projectId, user_id: userId, role, added_by: user.id })
+  if (error) {
+    const msg =
+      error.code === '23505'
+        ? 'That person is already on this project.'
+        : error.message.includes('row-level security')
+          ? 'Only the project lead can add members, and only from the team.'
+          : error.message
+    back('error=' + encodeURIComponent(msg))
+  }
+  back('ok=' + encodeURIComponent('Member added.'))
+}
+
+export async function updateProjectMemberRole(
+  projectId: string,
+  userId: string,
+  formData: FormData
+) {
+  if (!UUID_RE.test(projectId) || !UUID_RE.test(userId)) redirect('/')
+  const back = (q: string) => redirect(`/projects/${projectId}?` + q)
+
+  const role = String(formData.get('role') ?? '')
+  if (!PROJECT_ROLES.includes(role as never)) {
+    back('error=' + encodeURIComponent('Invalid role.'))
+  }
+
+  const { supabase } = await requireUser()
+  // RLS silently filters rows the caller may not update — check the count.
+  const { data, error } = await supabase
+    .from('project_members')
+    .update({ role })
+    .eq('project_id', projectId)
+    .eq('user_id', userId)
+    .select('user_id')
+  if (error) back('error=' + encodeURIComponent(error.message))
+  if (!data || data.length === 0) {
+    back('error=' + encodeURIComponent('Only the project lead can change roles.'))
+  }
+  back('ok=' + encodeURIComponent('Role updated.'))
+}
+
+// Editor+ via RLS. URL must be http(s) — no javascript: or data: schemes.
+export async function addResourceLink(projectId: string, formData: FormData) {
+  if (!UUID_RE.test(projectId)) redirect('/')
+  const back = (q: string) => redirect(`/projects/${projectId}?` + q)
+
+  const rawUrl = String(formData.get('url') ?? '').trim()
+  const title = String(formData.get('title') ?? '').trim()
+  let url: URL
+  try {
+    url = new URL(rawUrl)
+  } catch {
+    back('error=' + encodeURIComponent('Enter a full URL, like https://example.com/article.'))
+    return
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+    back('error=' + encodeURIComponent('Only http(s) links are allowed.'))
+  }
+  if (title.length > 120) {
+    back('error=' + encodeURIComponent('Title is too long (max 120 characters).'))
+  }
+
+  const { supabase, user } = await requireUser()
+  const { error } = await supabase.from('resource_links').insert({
+    project_id: projectId,
+    url: url.href,
+    title: title || null,
+    added_by: user.id,
+  })
+  if (error) {
+    const msg = error.message.includes('row-level security')
+      ? 'Your role does not allow adding links.'
+      : error.message
+    back('error=' + encodeURIComponent(msg))
+  }
+  back('ok=' + encodeURIComponent('Link added.'))
+}
+
+export async function deleteResourceLink(projectId: string, linkId: string) {
+  if (!UUID_RE.test(projectId) || !UUID_RE.test(linkId)) redirect('/')
+  const back = (q: string) => redirect(`/projects/${projectId}?` + q)
+
+  const { supabase } = await requireUser()
+  const { data, error } = await supabase
+    .from('resource_links')
+    .delete()
+    .eq('id', linkId)
+    .select('id')
+  if (error) back('error=' + encodeURIComponent(error.message))
+  if (!data || data.length === 0) {
+    back('error=' + encodeURIComponent('Only the person who added a link (or the lead) can remove it.'))
+  }
+  back('ok=' + encodeURIComponent('Link removed.'))
+}
+
+export async function removeProjectMember(projectId: string, userId: string) {
+  if (!UUID_RE.test(projectId) || !UUID_RE.test(userId)) redirect('/')
+  const back = (q: string) => redirect(`/projects/${projectId}?` + q)
+
+  const { supabase } = await requireUser()
+  const { data, error } = await supabase
+    .from('project_members')
+    .delete()
+    .eq('project_id', projectId)
+    .eq('user_id', userId)
+    .select('user_id')
+  if (error) back('error=' + encodeURIComponent(error.message))
+  if (!data || data.length === 0) {
+    back('error=' + encodeURIComponent('Only the project lead can remove members.'))
+  }
+  back('ok=' + encodeURIComponent('Member removed.'))
+}

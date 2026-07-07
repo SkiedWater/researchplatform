@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm --version)",
+      "Bash(npx --yes create-next-app@latest . --ts --app --eslint --src-dir --import-alias \"@/*\" --no-tailwind --no-turbopack --use-npm --yes)",
+      "Bash(mv C:/Users/aleti/OneDrive/Documents/student-project/BUILD_MANUAL.md C:/Users/aleti/AppData/Local/Temp/claude/C--Users-aleti-OneDrive-Documents-student-project/df88c002-d42f-4e92-b350-9945982984af/scratchpad/BUILD_MANUAL.md)",
+      "Bash(npx tsc *)",
+      "Bash(node -e \"console.log\\(require\\('C:/Users/aleti/OneDrive/Documents/student-project/node_modules/next/package.json'\\).version\\)\")",
+      "Bash(node -e ' *)"
+    ]
+  }
+}
