@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { Users } from 'lucide-react'
+import { ArrowUpRight, Users } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 
 type TeamCard = {
@@ -32,38 +32,45 @@ export default async function Home({
 
   return (
     <>
-      <h1 className="page-title" style={{ marginBottom: 6 }}>
-        Welcome back, {profile?.display_name}
-      </h1>
-      <p className="muted" style={{ marginBottom: 28 }}>
-        {(teams ?? []).length === 0
-          ? 'Create your first team in the sidebar to get started.'
-          : 'Your teams and their projects. You only see projects you belong to.'}
-      </p>
+      <div className="page-head">
+        <h1 className="page-title">Welcome back, {profile?.display_name}</h1>
+        <p className="page-desc">
+          {(teams ?? []).length === 0
+            ? 'Create your first team in the sidebar to get started.'
+            : 'Your teams and their projects. You will only see projects you are a member of.'}
+        </p>
+      </div>
 
-      {error && <p className="error-text" style={{ marginBottom: 16 }}>{error}</p>}
+      {error && <p className="alert alert-error">{error}</p>}
 
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))',
-          gap: 12,
+          gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))',
+          gap: 14,
         }}
       >
-        {(teams ?? []).map((t) => (
-          <Link key={t.id} href={`/teams/${t.id}`} className="card card-hover">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginBottom: 10 }}>
-              <span className="avatar" style={{ borderRadius: 8 }}>
-                <Users size={13} />
-              </span>
-              <span style={{ fontWeight: 500, fontSize: 14.5 }}>{t.name}</span>
-            </div>
-            <p className="faint" style={{ fontSize: 12.5 }}>
-              {t.team_members?.[0]?.count ?? 0} member{(t.team_members?.[0]?.count ?? 0) === 1 ? '' : 's'} ·{' '}
-              {t.projects?.[0]?.count ?? 0} project{(t.projects?.[0]?.count ?? 0) === 1 ? '' : 's'} you can see
-            </p>
-          </Link>
-        ))}
+        {(teams ?? []).map((t) => {
+          const memberCount = t.team_members?.[0]?.count ?? 0
+          const projectCount = t.projects?.[0]?.count ?? 0
+          return (
+            <Link key={t.id} href={`/teams/${t.id}`} className="entity-card card-hover">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
+                <span className="entity-icon">
+                  <Users size={15} />
+                </span>
+                <span className="entity-title" style={{ flex: 1, minWidth: 0 }}>
+                  {t.name}
+                </span>
+                <ArrowUpRight size={15} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
+              </div>
+              <p className="faint" style={{ fontSize: 12.5 }}>
+                {memberCount} member{memberCount === 1 ? '' : 's'} · {projectCount} project
+                {projectCount === 1 ? '' : 's'} you can see
+              </p>
+            </Link>
+          )
+        })}
       </div>
     </>
   )

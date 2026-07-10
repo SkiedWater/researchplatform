@@ -2,6 +2,7 @@
 
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
+import { notifyAnnouncement } from '@/lib/notify'
 
 const PROJECT_ROLES = ['lead', 'editor', 'commenter', 'viewer'] as const
 const UUID_RE = /^[0-9a-f-]{36}$/i
@@ -16,12 +17,20 @@ async function requireUser() {
 }
 
 // RLS enforces: caller must be a member of the team; trigger makes them lead.
+// Deliberate friction: a title alone is not enough — a real description is
+// required so projects aren't created on a whim.
 export async function createProject(teamId: string, formData: FormData) {
   if (!UUID_RE.test(teamId)) redirect('/')
   const title = String(formData.get('title') ?? '').trim()
   const description = String(formData.get('description') ?? '').trim()
-  if (!title || title.length > 120) {
-    redirect(`/teams/${teamId}?error=` + encodeURIComponent('Project title is required (max 120 characters).'))
+  if (title.length < 4 || title.length > 120) {
+    redirect(`/teams/${teamId}?error=` + encodeURIComponent('Project titles must be 4–120 characters.'))
+  }
+  if (description.length < 20 || description.length > 300) {
+    redirect(
+      `/teams/${teamId}?error=` +
+        encodeURIComponent('Describe the project in at least 20 characters (max 300) so your team knows what it is.')
+    )
   }
 
   const { supabase, user } = await requireUser()
@@ -33,7 +42,7 @@ export async function createProject(teamId: string, formData: FormData) {
     id,
     team_id: teamId,
     title,
-    description: description || null,
+    description,
     created_by: user.id,
   })
   if (error) {
@@ -150,6 +159,60 @@ export async function deleteResourceLink(projectId: string, linkId: string) {
     back('error=' + encodeURIComponent('Only the person who added a link (or the lead) can remove it.'))
   }
   back('ok=' + encodeURIComponent('Link removed.'))
+}
+
+// Lead-only via RLS (insert policy checks is_project_lead + author identity).
+// The notification fan-out runs after the guarded insert succeeds.
+export async function postAnnouncement(projectId: string, formData: FormData) {
+  if (!UUID_RE.test(projectId)) redirect('/')
+  const back = (q: string) => redirect(`/projects/${projectId}?` + q)
+
+  const body = String(formData.get('body') ?? '').trim()
+  if (body.length < 4 || body.length > 1000) {
+    back('error=' + encodeURIComponent('Announcements must be 4–1000 characters.'))
+  }
+
+  const { supabase, user } = await requireUser()
+  const { error } = await supabase.from('announcements').insert({
+    project_id: projectId,
+    author_id: user.id,
+    body,
+  })
+  if (error) {
+    const msg = error.message.includes('row-level security')
+      ? 'Only the project lead can post announcements.'
+      : error.message
+    back('error=' + encodeURIComponent(msg))
+  }
+
+  const [{ data: me }, { data: project }] = await Promise.all([
+    supabase.from('profiles').select('display_name').eq('id', user.id).single(),
+    supabase.from('projects').select('title').eq('id', projectId).single(),
+  ])
+  await notifyAnnouncement({
+    projectId,
+    actorId: user.id,
+    actorName: me?.display_name ?? 'Someone',
+    projectTitle: project?.title ?? 'your project',
+  })
+  back('ok=' + encodeURIComponent('Announcement posted.'))
+}
+
+export async function deleteAnnouncement(projectId: string, announcementId: string) {
+  if (!UUID_RE.test(projectId) || !UUID_RE.test(announcementId)) redirect('/')
+  const back = (q: string) => redirect(`/projects/${projectId}?` + q)
+
+  const { supabase } = await requireUser()
+  const { data, error } = await supabase
+    .from('announcements')
+    .delete()
+    .eq('id', announcementId)
+    .select('id')
+  if (error) back('error=' + encodeURIComponent(error.message))
+  if (!data || data.length === 0) {
+    back('error=' + encodeURIComponent('Only the project lead can delete announcements.'))
+  }
+  back('ok=' + encodeURIComponent('Announcement deleted.'))
 }
 
 export async function removeProjectMember(projectId: string, userId: string) {

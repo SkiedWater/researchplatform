@@ -21,7 +21,7 @@ async function requireUser() {
 
 export async function createTask(projectId: string, formData: FormData) {
   if (!UUID_RE.test(projectId)) redirect('/')
-  const back = (q: string) => redirect(`/projects/${projectId}/timeline?` + q)
+  const back = (q: string) => redirect(`/projects/${projectId}?tab=timeline&` + q)
 
   const title = String(formData.get('title') ?? '').trim()
   const assignee = String(formData.get('assignee_id') ?? '')
@@ -67,7 +67,7 @@ export async function createTask(projectId: string, formData: FormData) {
 
 export async function setTaskStatus(projectId: string, taskId: string, formData: FormData) {
   if (!UUID_RE.test(projectId) || !UUID_RE.test(taskId)) redirect('/')
-  const back = (q: string) => redirect(`/projects/${projectId}/timeline?` + q)
+  const back = (q: string) => redirect(`/projects/${projectId}?tab=timeline&` + q)
 
   const status = String(formData.get('status') ?? '')
   if (!TASK_STATUSES.includes(status as never)) back('error=' + encodeURIComponent('Invalid status.'))
@@ -87,7 +87,7 @@ export async function setTaskStatus(projectId: string, taskId: string, formData:
 
 export async function deleteTask(projectId: string, taskId: string) {
   if (!UUID_RE.test(projectId) || !UUID_RE.test(taskId)) redirect('/')
-  const back = (q: string) => redirect(`/projects/${projectId}/timeline?` + q)
+  const back = (q: string) => redirect(`/projects/${projectId}?tab=timeline&` + q)
 
   const { supabase } = await requireUser()
   const { data, error } = await supabase.from('tasks').delete().eq('id', taskId).select('id')
@@ -100,7 +100,7 @@ export async function deleteTask(projectId: string, taskId: string) {
 
 export async function createMilestone(projectId: string, formData: FormData) {
   if (!UUID_RE.test(projectId)) redirect('/')
-  const back = (q: string) => redirect(`/projects/${projectId}/timeline?` + q)
+  const back = (q: string) => redirect(`/projects/${projectId}?tab=timeline&` + q)
 
   const title = String(formData.get('title') ?? '').trim()
   const due = String(formData.get('due_date') ?? '')
@@ -126,7 +126,7 @@ export async function createMilestone(projectId: string, formData: FormData) {
 
 export async function toggleMilestone(projectId: string, milestoneId: string, done: boolean) {
   if (!UUID_RE.test(projectId) || !UUID_RE.test(milestoneId)) redirect('/')
-  const back = (q: string) => redirect(`/projects/${projectId}/timeline?` + q)
+  const back = (q: string) => redirect(`/projects/${projectId}?tab=timeline&` + q)
 
   const { supabase } = await requireUser()
   const { data, error } = await supabase
@@ -143,7 +143,7 @@ export async function toggleMilestone(projectId: string, milestoneId: string, do
 
 export async function deleteMilestone(projectId: string, milestoneId: string) {
   if (!UUID_RE.test(projectId) || !UUID_RE.test(milestoneId)) redirect('/')
-  const back = (q: string) => redirect(`/projects/${projectId}/timeline?` + q)
+  const back = (q: string) => redirect(`/projects/${projectId}?tab=timeline&` + q)
 
   const { supabase } = await requireUser()
   const { data, error } = await supabase.from('milestones').delete().eq('id', milestoneId).select('id')

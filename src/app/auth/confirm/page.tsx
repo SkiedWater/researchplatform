@@ -69,15 +69,23 @@ export default function ConfirmPage() {
   }, [router])
 
   return (
-    <main style={{ maxWidth: 420, margin: '120px auto', padding: '0 24px', textAlign: 'center' }}>
-      <p style={{ fontSize: 14, color: '#666' }}>{error ?? 'Signing you in…'}</p>
-      {error && (
-        <p style={{ fontSize: 14, marginTop: 12 }}>
-          <a href="/login" style={{ color: '#4f46e5' }}>
-            Back to login
-          </a>
-        </p>
-      )}
+    <main className="login-scene">
+      <div className="login-card" style={{ textAlign: 'center' }}>
+        <span
+          className="brand-mark"
+          style={{ width: 40, height: 40, borderRadius: 11, fontSize: 20, margin: '0 auto 18px' }}
+        >
+          R
+        </span>
+        <p className="muted" style={{ fontSize: 14 }}>{error ?? 'Signing you in…'}</p>
+        {error && (
+          <p style={{ fontSize: 14, marginTop: 14 }}>
+            <a href="/login" style={{ color: 'var(--accent-text)', fontWeight: 500 }}>
+              Back to login
+            </a>
+          </p>
+        )}
+      </div>
     </main>
   )
 }

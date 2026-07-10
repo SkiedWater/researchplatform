@@ -40,7 +40,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
           <form
             action={createTeam}
-            style={{ display: 'flex', gap: 6, marginTop: 12, padding: '0 2px' }}
+            style={{ display: 'flex', gap: 6, marginTop: 10, padding: '0 2px' }}
           >
             <input
               className="input"
@@ -49,7 +49,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               required
               maxLength={80}
               placeholder="New team"
-              style={{ fontSize: 12.5, padding: '5px 9px' }}
+              style={{ fontSize: 12.5, padding: '5px 10px', boxShadow: 'none' }}
             />
             <button type="submit" className="btn btn-sm" aria-label="Create team">
               <Plus size={14} />
@@ -57,33 +57,30 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </form>
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <div className="user-chip">
-            <span className="avatar">{initials}</span>
-            <span style={{ flex: 1, minWidth: 0 }}>
-              <span style={{ display: 'block', fontSize: 12.5, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {profile?.display_name}
-              </span>
-              <span className="faint" style={{ fontSize: 11 }}>{profile?.role}</span>
+        <div className="user-chip">
+          <span className="avatar">{initials}</span>
+          <span style={{ flex: 1, minWidth: 0 }}>
+            <span
+              style={{
+                display: 'block',
+                fontSize: 12.5,
+                fontWeight: 500,
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {profile?.display_name}
             </span>
-            <form action="/auth/signout" method="post" style={{ display: 'flex' }}>
-              <button
-                type="submit"
-                aria-label="Sign out"
-                title="Sign out"
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  cursor: 'pointer',
-                  color: 'var(--text-muted)',
-                  display: 'flex',
-                  padding: 4,
-                }}
-              >
-                <LogOut size={15} />
-              </button>
-            </form>
-          </div>
+            <span className="faint" style={{ fontSize: 11, textTransform: 'capitalize' }}>
+              {profile?.role}
+            </span>
+          </span>
+          <form action="/auth/signout" method="post" style={{ display: 'flex' }}>
+            <button type="submit" aria-label="Sign out" title="Sign out" className="icon-btn">
+              <LogOut size={15} />
+            </button>
+          </form>
         </div>
       </aside>
 

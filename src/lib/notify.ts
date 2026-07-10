@@ -22,6 +22,34 @@ export async function notifyAssignment(opts: {
   })
 }
 
+// Fan out an announcement to every project member except the author. The
+// announcement row itself was already inserted under the caller's session
+// (RLS verified they are the lead) — this only creates the notification rows.
+export async function notifyAnnouncement(opts: {
+  projectId: string
+  actorId: string
+  actorName: string
+  projectTitle: string
+}) {
+  const admin = createAdminClient()
+  const { data: members } = await admin
+    .from('project_members')
+    .select('user_id')
+    .eq('project_id', opts.projectId)
+
+  const rows = (members ?? [])
+    .filter((m) => m.user_id !== opts.actorId)
+    .map((m) => ({
+      user_id: m.user_id,
+      type: 'announcement',
+      project_id: opts.projectId,
+      actor_id: opts.actorId,
+      body: `${opts.actorName} posted an announcement in ${opts.projectTitle}`,
+    }))
+
+  if (rows.length > 0) await admin.from('notifications').insert(rows)
+}
+
 // Re-reads the stored comment (never trusts client-supplied text), matches
 // @handles against real project members, and notifies each one but the author.
 export async function notifyMentions(commentId: string, callerId: string) {

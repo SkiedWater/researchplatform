@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { disableUser, removeContent, resolveFlag } from './actions'
+import AdminTabs from '../AdminTabs'
 
 type Flag = {
   id: string
@@ -84,56 +85,93 @@ export default async function ModerationPage({
     })
   }
 
+  const typeLabel: Record<string, string> = {
+    comment: 'Comment',
+    file: 'File',
+    project: 'Project',
+  }
+  const byType = (t: string) => views.filter((v) => v.target_type === t).length
+
   return (
-    <div style={{ maxWidth: 680 }}>
-      <h1 className="page-title" style={{ marginBottom: 6 }}>Moderation</h1>
-      <p className="muted" style={{ marginBottom: 24 }}>
-        Open flags from any user. Remove content, disable the author, or dismiss.
-      </p>
+    <div className="main-narrow">
+      <div className="page-head" style={{ marginBottom: 16 }}>
+        <h1 className="page-title">Admin Console</h1>
+        <p className="page-desc">
+          Content flagged by any user appears here. You can remove the content, disable the author, or dismiss the flag.
+        </p>
+      </div>
 
-      {ok && <p className="success-text" style={{ marginBottom: 12 }}>{ok}</p>}
-      {error && <p className="error-text" style={{ marginBottom: 12 }}>{error}</p>}
+      <AdminTabs />
 
-      {views.length === 0 && <p className="faint" style={{ fontSize: 13 }}>No open flags. All clear.</p>}
+      <div className="stat-grid">
+        <div className="stat-tile">
+          <p className="stat-value" style={{ color: views.length > 0 ? 'var(--danger)' : 'var(--success)' }}>
+            {views.length}
+          </p>
+          <p className="stat-label">Open flags</p>
+        </div>
+        <div className="stat-tile">
+          <p className="stat-value">{byType('comment')}</p>
+          <p className="stat-label">Comments</p>
+        </div>
+        <div className="stat-tile">
+          <p className="stat-value">{byType('file')}</p>
+          <p className="stat-label">Files</p>
+        </div>
+        <div className="stat-tile">
+          <p className="stat-value">{byType('project')}</p>
+          <p className="stat-label">Projects</p>
+        </div>
+      </div>
+
+      {ok && <p className="alert alert-success">{ok}</p>}
+      {error && <p className="alert alert-error">{error}</p>}
+
+      {views.length === 0 && (
+        <div className="card empty" style={{ padding: '40px 18px' }}>
+          No open flags. Everything is clear.
+        </div>
+      )}
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         {views.map((f) => (
-          <div key={f.id} className="card">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-              <span className="pill pill-gray">{f.target_type}</span>
+          <div key={f.id} className="panel">
+            <div className="panel-head">
+              <span className="pill pill-amber">{typeLabel[f.target_type] ?? f.target_type}</span>
               <span className="faint" style={{ fontSize: 12 }}>
-                flagged by {f.reporterName ?? 'unknown'} · {new Date(f.created_at).toLocaleDateString()}
+                Flagged by {f.reporterName ?? 'Unknown'} · {new Date(f.created_at).toLocaleDateString()}
               </span>
             </div>
 
-            <p style={{ fontSize: 13.5, marginBottom: 6 }}>
-              {f.gone ? (
-                <span className="faint">— content already deleted —</span>
-              ) : (
-                <>
-                  <span className="faint">{f.target_type === 'file' ? 'File: ' : f.target_type === 'project' ? 'Project: ' : ''}</span>
-                  “{f.preview.length > 200 ? f.preview.slice(0, 200) + '…' : f.preview}”
-                  {f.authorName && <span className="faint"> — by {f.authorName}</span>}
-                </>
+            <div className="panel-body">
+              <p style={{ fontSize: 13.5, marginBottom: f.reason ? 6 : 0 }}>
+                {f.gone ? (
+                  <span className="faint">This content has already been deleted.</span>
+                ) : (
+                  <>
+                    “{f.preview.length > 200 ? f.preview.slice(0, 200) + '…' : f.preview}”
+                    {f.authorName && <span className="faint"> — by {f.authorName}</span>}
+                  </>
+                )}
+              </p>
+              {f.reason && (
+                <p className="muted" style={{ fontSize: 12.5 }}>Reason given: {f.reason}</p>
               )}
-            </p>
-            {f.reason && (
-              <p className="muted" style={{ fontSize: 12.5, marginBottom: 10 }}>Reason: {f.reason}</p>
-            )}
+            </div>
 
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <div className="panel-foot" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               {!f.gone && (
                 <form action={removeContent.bind(null, f.id)}>
-                  <button type="submit" className="btn btn-sm btn-danger">Remove content</button>
+                  <button type="submit" className="btn btn-sm btn-danger">Remove Content</button>
                 </form>
               )}
               {f.authorId && (
                 <form action={disableUser.bind(null, f.authorId)}>
-                  <button type="submit" className="btn btn-sm btn-danger">Disable author</button>
+                  <button type="submit" className="btn btn-sm btn-danger">Disable Author</button>
                 </form>
               )}
-              <form action={resolveFlag.bind(null, f.id)}>
-                <button type="submit" className="btn btn-sm">Dismiss flag</button>
+              <form action={resolveFlag.bind(null, f.id)} style={{ marginLeft: 'auto' }}>
+                <button type="submit" className="btn btn-sm">Dismiss Flag</button>
               </form>
             </div>
           </div>

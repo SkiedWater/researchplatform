@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo, useRef, useState } from 'react'
+import { FileText, Paperclip, Upload } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import FlagButton from '@/components/FlagButton'
@@ -14,7 +15,7 @@ type FileRow = {
   created_at: string
 }
 
-const MAX_BYTES = 20 * 1024 * 1024
+const MAX_BYTES = 50 * 1024 * 1024
 
 function fmtSize(n: number | null) {
   if (!n) return ''
@@ -49,7 +50,7 @@ export default function FilesPanel({
     const file = inputRef.current?.files?.[0]
     if (!file) return
     if (file.size > MAX_BYTES) {
-      setError('Files are limited to 20 MB.')
+      setError('Files are limited to 50 MB.')
       return
     }
     setBusy(true)
@@ -114,35 +115,36 @@ export default function FilesPanel({
   }
 
   return (
-    <section style={{ marginBottom: 32 }}>
-      <p className="section-label">Files</p>
-      <div className="card">
-        {files.length === 0 && (
-          <p className="faint" style={{ fontSize: 13, marginBottom: canEdit ? 12 : 0 }}>
-            No files yet.
-          </p>
-        )}
+    <section>
+      <div className="panel">
+        <div className="panel-head">
+          <span className="panel-title">
+            <Paperclip size={14} /> Files
+          </span>
+          <span className="faint" style={{ marginLeft: 'auto', fontSize: 12 }}>
+            {files.length === 0 ? '' : `${files.length} file${files.length === 1 ? '' : 's'} · 20 MB max`}
+          </span>
+        </div>
+
+        {files.length === 0 && <p className="empty">No files yet.</p>}
+
         {files.map((f) => (
-          <div
-            key={f.id}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 10,
-              padding: '8px 0',
-              borderBottom: '1px solid var(--border)',
-            }}
-          >
+          <div key={f.id} className="panel-row">
+            <span className="entity-icon" style={{ width: 30, height: 30, borderRadius: 8 }}>
+              <FileText size={14} />
+            </span>
             <div style={{ flex: 1, minWidth: 0 }}>
               <button
                 onClick={() => download(f)}
+                title="Download"
                 style={{
                   background: 'none',
                   border: 'none',
                   padding: 0,
                   cursor: 'pointer',
-                  color: 'var(--accent)',
+                  color: 'var(--accent-text)',
                   fontSize: 13.5,
+                  fontWeight: 500,
                   fontFamily: 'inherit',
                 }}
               >
@@ -164,7 +166,7 @@ export default function FilesPanel({
         ))}
 
         {canEdit && (
-          <form onSubmit={upload} style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 12 }}>
+          <form onSubmit={upload} className="panel-foot" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <input
               ref={inputRef}
               type="file"
@@ -172,11 +174,11 @@ export default function FilesPanel({
               style={{ flex: 1, fontSize: 13, color: 'var(--text-secondary)' }}
             />
             <button type="submit" className="btn" disabled={busy}>
-              {busy ? 'Uploading…' : 'Upload'}
+              <Upload size={14} /> {busy ? 'Uploading…' : 'Upload'}
             </button>
           </form>
         )}
-        {error && <p className="error-text" style={{ marginTop: 10 }}>{error}</p>}
+        {error && <p className="error-text" style={{ padding: '10px 18px' }}>{error}</p>}
       </div>
     </section>
   )

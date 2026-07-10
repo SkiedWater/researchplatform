@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
+import { BellOff } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { markAllRead, markRead } from './actions'
 
@@ -15,6 +16,13 @@ type Notification = {
 const typePill: Record<string, string> = {
   mention: 'pill pill-blue',
   assignment: 'pill pill-amber',
+  announcement: 'pill pill-accent',
+}
+
+const typeLabel: Record<string, string> = {
+  mention: 'Mention',
+  assignment: 'Task',
+  announcement: 'Announcement',
 }
 
 export default async function NotificationsPage() {
@@ -35,39 +43,38 @@ export default async function NotificationsPage() {
   const unread = (notifications ?? []).filter((n) => !n.read).length
 
   return (
-    <div style={{ maxWidth: 640 }}>
-      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 6 }}>
-        <h1 className="page-title">Notifications</h1>
-        {unread > 0 && (
-          <form action={markAllRead}>
-            <button type="submit" className="btn btn-sm">Mark all read</button>
-          </form>
-        )}
+    <div style={{ maxWidth: 680 }}>
+      <div className="page-head">
+        <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }}>
+          <h1 className="page-title">Notifications</h1>
+          {unread > 0 && (
+            <form action={markAllRead}>
+              <button type="submit" className="btn btn-sm">Mark All Read</button>
+            </form>
+          )}
+        </div>
+        <p className="page-desc">Mentions, task assignments, and announcements across your projects.</p>
       </div>
-      <p className="muted" style={{ marginBottom: 24 }}>
-        Mentions and task assignments across your projects.
-      </p>
 
-      <div className="card" style={{ padding: 0 }}>
+      <div className="panel">
         {(notifications ?? []).length === 0 && (
-          <p className="faint" style={{ fontSize: 13, padding: '16px 18px' }}>Nothing yet.</p>
+          <div className="empty" style={{ padding: '40px 18px' }}>
+            <BellOff size={20} style={{ marginBottom: 8, opacity: 0.6 }} />
+            <p>You have no notifications yet. Mentions and task assignments will appear here.</p>
+          </div>
         )}
-        {(notifications ?? []).map((n, i) => (
+        {(notifications ?? []).map((n) => (
           <div
             key={n.id}
+            className="panel-row"
             style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 10,
-              padding: '12px 18px',
-              borderBottom: i < (notifications ?? []).length - 1 ? '1px solid var(--border)' : 'none',
-              background: n.read ? 'transparent' : 'var(--accent-soft)',
+              background: n.read ? 'transparent' : 'color-mix(in srgb, var(--accent-soft) 45%, transparent)',
             }}
           >
-            <span className={typePill[n.type] ?? 'pill pill-gray'}>{n.type}</span>
+            <span className={typePill[n.type] ?? 'pill pill-gray'}>{typeLabel[n.type] ?? n.type}</span>
             <span style={{ flex: 1, fontSize: 13.5 }}>
               {n.project_id ? (
-                <Link href={`/projects/${n.project_id}`} style={{ color: 'inherit' }}>
+                <Link href={`/projects/${n.project_id}`} style={{ color: 'inherit', fontWeight: n.read ? 400 : 500 }}>
                   {n.body}
                 </Link>
               ) : (
@@ -79,7 +86,7 @@ export default async function NotificationsPage() {
             </span>
             {!n.read && (
               <form action={markRead.bind(null, n.id)}>
-                <button type="submit" className="btn btn-sm">Mark read</button>
+                <button type="submit" className="btn btn-sm">Mark Read</button>
               </form>
             )}
           </div>
