@@ -4,10 +4,15 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 
+// Deliberate friction: teams are shared spaces for real groups, so creation
+// lives behind /create with a proper name required — not a one-line input.
 export async function createTeam(formData: FormData) {
   const name = String(formData.get('name') ?? '').trim()
-  if (!name || name.length > 80) {
-    redirect('/?error=' + encodeURIComponent('Team name is required (max 80 characters).'))
+  if (name.length < 3 || name.length > 80) {
+    redirect('/create?type=team&error=' + encodeURIComponent('Team names must be 3–80 characters.'))
+  }
+  if (name.toLowerCase() === 'personal workspace') {
+    redirect('/create?type=team&error=' + encodeURIComponent('That name is reserved. Choose another.'))
   }
 
   const supabase = await createClient()
@@ -22,7 +27,7 @@ export async function createTeam(formData: FormData) {
   const id = crypto.randomUUID()
   const { error } = await supabase.from('teams').insert({ id, name, created_by: user.id })
   if (error) {
-    redirect('/?error=' + encodeURIComponent(error.message))
+    redirect('/create?type=team&error=' + encodeURIComponent(error.message))
   }
   redirect(`/teams/${id}`)
 }

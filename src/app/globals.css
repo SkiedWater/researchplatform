@@ -164,6 +164,13 @@ a {
 }
 .breadcrumb svg { opacity: 0.7; }
 
+.field-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-bottom: -4px;
+}
+
 .muted { color: var(--text-secondary); }
 .faint { color: var(--text-muted); }
 .error-text { color: var(--danger); font-size: 13px; }

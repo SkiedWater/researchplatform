@@ -2,14 +2,22 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Home, Users, Mail, Bell, ShieldAlert } from 'lucide-react'
+import { Home, Users, Mail, Bell, ShieldAlert, FolderOpen } from 'lucide-react'
+
+const statusDot: Record<string, string> = {
+  active: 'var(--success)',
+  done: 'var(--accent)',
+  archived: 'var(--text-muted)',
+}
 
 export default function SidebarNav({
   teams,
+  projects,
   isAdmin,
   unread,
 }: {
   teams: { id: string; name: string }[]
+  projects: { id: string; title: string; status: string }[]
   isAdmin: boolean
   unread: number
 }) {
@@ -52,6 +60,38 @@ export default function SidebarNav({
           </Link>
         </div>
       )}
+
+      <div className="nav-group">
+        <p className="nav-group-label">Projects</p>
+        {projects.length === 0 && (
+          <p className="faint" style={{ fontSize: 12.5, padding: '0 10px' }}>
+            No projects yet.
+          </p>
+        )}
+        {projects.map((p) => (
+          <Link
+            key={p.id}
+            href={`/projects/${p.id}`}
+            className={`sidebar-link${pathname.startsWith(`/projects/${p.id}`) ? ' active' : ''}`}
+          >
+            <FolderOpen size={15} />
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {p.title}
+            </span>
+            <span
+              aria-hidden
+              style={{
+                marginLeft: 'auto',
+                width: 6,
+                height: 6,
+                borderRadius: '50%',
+                flexShrink: 0,
+                background: statusDot[p.status] ?? 'var(--text-muted)',
+              }}
+            />
+          </Link>
+        ))}
+      </div>
 
       <div className="nav-group">
         <p className="nav-group-label">Teams</p>

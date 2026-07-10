@@ -19,6 +19,7 @@ import {
   postAnnouncement,
   removeProjectMember,
   updateProjectMemberRole,
+  updateProjectStatus,
 } from '../actions'
 import Discussion from './Discussion'
 import FilesPanel from './FilesPanel'
@@ -232,9 +233,15 @@ export default async function ProjectPage({
   return (
     <div>
       <p style={{ marginBottom: 12 }}>
-        <Link href={`/teams/${project.team_id}`} className="breadcrumb">
-          <ChevronLeft size={14} /> {team?.name ?? 'Team'}
-        </Link>
+        {team?.name === 'Personal workspace' ? (
+          <Link href="/" className="breadcrumb">
+            <ChevronLeft size={14} /> Overview
+          </Link>
+        ) : (
+          <Link href={`/teams/${project.team_id}`} className="breadcrumb">
+            <ChevronLeft size={14} /> {team?.name ?? 'Team'}
+          </Link>
+        )}
       </p>
 
       <div style={{ marginBottom: 16 }}>
@@ -243,6 +250,25 @@ export default async function ProjectPage({
           <span className={statusPill[project.status] ?? 'pill pill-gray'}>
             {statusLabel[project.status] ?? project.status}
           </span>
+          {isLead && (
+            <form
+              action={updateProjectStatus.bind(null, project.id)}
+              style={{ display: 'flex', gap: 6, alignItems: 'center' }}
+            >
+              <select
+                className="select"
+                name="status"
+                defaultValue={project.status}
+                style={{ width: 118, padding: '4px 8px', fontSize: 12.5 }}
+                aria-label="Project status"
+              >
+                <option value="active">Active</option>
+                <option value="done">Complete</option>
+                <option value="archived">Archived</option>
+              </select>
+              <button type="submit" className="btn btn-sm">Set</button>
+            </form>
+          )}
           <span style={{ marginLeft: 'auto' }}>
             <FlagButton targetType="project" targetId={project.id} userId={user.id} label />
           </span>

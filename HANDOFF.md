@@ -82,6 +82,17 @@ src/
       admin/moderation/{page,actions}
 ```
 
+## Personal projects convention
+
+The schema requires every project to live in a team (`projects.team_id NOT
+NULL`) — do not weaken this. "Personal" projects instead live in a lazily
+created single-member team named exactly **`Personal workspace`** (created by
+`createProjectAnywhere` in `src/app/(app)/projects/actions.ts`). The UI hides
+this team everywhere (sidebar, home, create-page picker, project breadcrumb) by
+matching that name; `createTeam` rejects the name so users can't collide with
+it. All creation flows through `/create` (Project or Team tabs); the sidebar
+also lists the user's projects directly.
+
 ## Data model & Supabase specifics
 
 - Full canonical SQL (tables, helper functions, triggers, RLS policies, storage
