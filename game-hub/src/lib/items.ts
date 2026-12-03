@@ -1,0 +1,53 @@
+// Shared (client + server) helpers for resolving item ids and computing team stats.
+import { FOOTBALLER_BY_ID, footballerToItem } from "./football";
+import { positionFit } from "./formations";
+import type { Item, Room, Slot } from "./types";
+
+const fbCache = new Map<string, Item>();
+
+export function footballItem(id: string): Item | null {
+  let it = fbCache.get(id);
+  if (!it) {
+    const f = FOOTBALLER_BY_ID.get(id);
+    if (!f) return null;
+    it = footballerToItem(f);
+    fbCache.set(id, it);
+  }
+  return it;
+}
+
+export function getItem(room: Pick<Room, "settings" | "pool">, id: string): Item | null {
+  if (room.settings.topic === "football") return footballItem(id);
+  return room.pool.find((p) => p.id === id) ?? null;
+}
+
+export function slotFit(item: Item, slot: Slot, topic: Room["settings"]["topic"]) {
+  if (topic === "football") return positionFit(item.positions, slot.role);
+  if (!item.slotHint) return 1;
+  return item.slotHint.toLowerCase() === slot.label.toLowerCase() ? 1 : 0.8;
+}
+
+export function teamStats(room: Room, playerId: string) {
+  const draft = room.draft;
+  if (!draft) return { avg: 0, filled: 0, spent: 0, chem: 0 };
+  const picks = draft.teams[playerId] ?? [];
+  let sum = 0;
+  let filled = 0;
+  let spent = 0;
+  picks.forEach((p, i) => {
+    if (!p) return;
+    const it = getItem(room, p.itemId);
+    if (!it) return;
+    filled++;
+    spent += it.price;
+    sum += it.rating * slotFit(it, draft.slots[i], room.settings.topic);
+  });
+  return { avg: filled ? sum / filled : 0, filled, spent, chem: 0 };
+}
+
+export const SNAKE_TURN = (order: string[], pickNo: number) => {
+  const n = order.length;
+  const round = Math.floor(pickNo / n);
+  const idx = pickNo % n;
+  return round % 2 === 0 ? order[idx] : order[n - 1 - idx];
+};

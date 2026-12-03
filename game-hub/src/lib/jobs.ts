@@ -1,0 +1,61 @@
+import "server-only";
+import { aiAvailable, aiJudge, generatePool, offlineJudge } from "./ai";
+import { beginDraft, mutateRoom } from "./engine";
+import { getStore } from "./store";
+import type { JudgeResult } from "./types";
+
+const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 200);
+
+export async function runJudge(code: string) {
+  const store = getStore();
+  const room = await store.getRoom(code);
+  if (!room || room.phase !== "judging" || !room.draft) return;
+  let result: JudgeResult;
+  try {
+    result = aiAvailable()
+      ? await aiJudge(room)
+      : offlineJudge(room, "AI judges are off (no ANTHROPIC_API_KEY) — scored by the built-in calculator.");
+  } catch (e) {
+    console.error("judge failed", e);
+    result = offlineJudge(room, `AI judges hit an error (${errMsg(e)}) — scored by the built-in calculator.`);
+  }
+  let applied = false;
+  await mutateRoom(code, (r) => {
+    if (r.phase !== "judging") return false;
+    r.results = result;
+    r.phase = "results";
+    applied = true;
+    const w = r.members.find((m) => m.id === result.ranking[0]);
+    r.chat.push({ id: crypto.randomUUID(), by: "system", text: `🏆 ${w?.name ?? "?"} wins!`, at: Date.now(), system: true });
+  });
+  if (!applied) return;
+  // Update win/game counts.
+  await Promise.all(
+    result.ranking.map(async (pid, i) => {
+      const p = await store.getProfile(pid);
+      if (p) await store.updateProfile(pid, { games: p.games + 1, wins: p.wins + (i === 0 ? 1 : 0) });
+    }),
+  ).catch((e) => console.error("stats update failed", e));
+}
+
+export async function runGenerate(code: string) {
+  const room = await getStore().getRoom(code);
+  if (!room || room.phase !== "generating") return;
+  const { customTopic, customSlots } = room.settings;
+  try {
+    const pool = await generatePool(customTopic, customSlots, room.members.length);
+    await mutateRoom(code, (r) => {
+      if (r.phase !== "generating") return false;
+      r.pool = pool.items;
+      r.poolMeta = { title: pool.title, blurb: pool.blurb, slotLabels: pool.slotLabels };
+      beginDraft(r);
+    });
+  } catch (e) {
+    console.error("generate failed", e);
+    await mutateRoom(code, (r) => {
+      if (r.phase !== "generating") return false;
+      r.phase = "lobby";
+      r.error = `Couldn't build that pool: ${errMsg(e)}`;
+    });
+  }
+}

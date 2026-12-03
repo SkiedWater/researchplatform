@@ -1,0 +1,208 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { Copy, LogOut, Play, UserX } from "lucide-react";
+import { useRoom, useSession } from "@/lib/client";
+import type { Settings } from "@/lib/types";
+import { ProfileSetup } from "@/components/ProfileSetup";
+import { Setup } from "@/components/Setup";
+import { Draft } from "@/components/Draft";
+import { Generating, Judging, Results } from "@/components/Results";
+import { Chat } from "@/components/Chat";
+import { Avatar, TopBar } from "@/components/ui";
+
+export default function RoomPage() {
+  const { code: raw } = useParams<{ code: string }>();
+  const code = raw.toUpperCase();
+  const router = useRouter();
+  const session = useSession();
+  const { data, error, act, now } = useRoom(code);
+  const [actionErr, setActionErr] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const joinTried = useRef(false);
+
+  const room = data?.room;
+  const me = session?.profile.id ?? "";
+  const isMember = !!room?.members.some((m) => m.id === me);
+  const isHost = room?.hostId === me;
+
+  // Auto-join while the room is in the lobby.
+  useEffect(() => {
+    if (!session || !room || isMember || joinTried.current || room.phase !== "lobby") return;
+    joinTried.current = true;
+    act("join").catch((e) => setActionErr((e as Error).message));
+  }, [session, room, isMember, act]);
+
+  const run = async (a: string, extra?: Record<string, unknown>) => {
+    setActionErr(null);
+    try {
+      return await act(a, extra);
+    } catch (e) {
+      setActionErr((e as Error).message);
+    }
+  };
+
+  function copy() {
+    const url = `${location.origin}/room/${code}`;
+    navigator.clipboard?.writeText(url).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    });
+  }
+
+  // Optimistic settings so the host's clicks feel instant.
+  const [pending, setPending] = useState<Settings | null>(null);
+  const shownRoom = room && pending ? { ...room, settings: pending } : room;
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  function changeSettings(s: Settings) {
+    setPending(s);
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(async () => {
+      await run("settings", { settings: s });
+      setPending(null);
+    }, 250);
+  }
+
+  if (session === undefined) return <div className="wrap" />;
+
+  if (!session)
+    return (
+      <div className="wrap">
+        <TopBar />
+        <div className="card" style={{ maxWidth: 460, margin: "40px auto" }}>
+          <h2 style={{ fontSize: 22, marginBottom: 4 }}>Joining room {code}</h2>
+          <p className="small muted" style={{ marginTop: 0 }}>Pick a username first.</p>
+          <ProfileSetup />
+        </div>
+      </div>
+    );
+
+  if (!room)
+    return (
+      <div className="wrap">
+        <TopBar profile={session.profile} />
+        <div className="card" style={{ maxWidth: 460, margin: "40px auto", textAlign: "center" }}>
+          {error ? (
+            <>
+              <h2 style={{ fontSize: 22 }}>Hmm.</h2>
+              <p className="muted">{error}</p>
+              <button className="btn primary" onClick={() => router.push("/")}>Back home</button>
+            </>
+          ) : (
+            <span className="spinner" />
+          )}
+        </div>
+      </div>
+    );
+
+  const sr = shownRoom!;
+
+  return (
+    <div className="wrap">
+      <TopBar profile={session.profile} onEdit={() => setEditing(true)} />
+      <div className="room-head">
+        <button className="code-pill" onClick={copy} title="Copy invite link">
+          {code}
+        </button>
+        <button className="btn sm" onClick={copy}>
+          <Copy size={14} /> {copied ? "Link copied!" : "Copy invite link"}
+        </button>
+        <span className="badge violet">
+          {sr.settings.topic === "football" ? "⚽ Football" : `✨ ${sr.poolMeta?.title || sr.settings.customTopic || "Custom topic"}`}
+        </span>
+        <span className="badge">{sr.settings.mode === "snake" ? "Snake draft" : `Budget $${sr.settings.budget}`}</span>
+        {sr.settings.topic === "football" && <span className="badge">{sr.settings.formation}</span>}
+        <div className="grow" />
+        {data?.store === "memory" && <span className="tiny dim" title="Rooms live in server memory — fine locally, use Supabase online">local mode</span>}
+        {isMember && (sr.phase === "lobby" || sr.phase === "results") && (
+          <button
+            className="btn sm ghost"
+            onClick={async () => {
+              await run("leave");
+              router.push("/");
+            }}
+          >
+            <LogOut size={14} /> Leave
+          </button>
+        )}
+      </div>
+
+      {(actionErr || sr.error) && <div className="err" style={{ marginBottom: 14 }}>{actionErr || sr.error}</div>}
+      {!isMember && sr.phase !== "lobby" && (
+        <div className="note" style={{ marginBottom: 14 }}>This game is already running — you&apos;re spectating. You can join the next one.</div>
+      )}
+
+      <div className="room-grid">
+        <main>
+          {sr.phase === "lobby" && (
+            <div className="card">
+              <div className="row" style={{ marginBottom: 14, flexWrap: "wrap" }}>
+                <div className="grow">
+                  <h2 style={{ fontSize: 24 }}>Game setup</h2>
+                  <div className="small muted">
+                    {isHost ? "You're the host — set it up, then hit start." : "The host is setting things up…"}
+                  </div>
+                </div>
+                {isHost && (
+                  <button className="btn lime lg" onClick={() => run("start")} disabled={!!pending}>
+                    <Play size={17} /> Start draft
+                  </button>
+                )}
+              </div>
+              <Setup room={sr} isHost={isHost} onChange={changeSettings} ai={!!data?.ai} />
+            </div>
+          )}
+          {sr.phase === "generating" && <Generating room={sr} />}
+          {sr.phase === "drafting" && sr.draft && <Draft room={sr} me={me} act={run} now={now} isHost={isHost} />}
+          {sr.phase === "judging" && (
+            <>
+              <Judging room={sr} ai={!!data?.ai} />
+              {isHost && (
+                <div style={{ textAlign: "center", marginTop: 12 }}>
+                  <button className="btn sm ghost" onClick={() => run("rejudge")}>Stuck? Restart judging</button>
+                </div>
+              )}
+            </>
+          )}
+          {sr.phase === "results" && sr.results && sr.draft && <Results room={sr} me={me} isHost={isHost} act={(a) => run(a)} />}
+        </main>
+
+        <aside className="side">
+          <div className="card tight members">
+            <div className="label" style={{ marginBottom: 6 }}>
+              Players · {sr.members.length}/8
+            </div>
+            {sr.members.map((m) => (
+              <div className="m" key={m.id}>
+                <Avatar who={m} host={m.id === sr.hostId} />
+                <span className="grow" style={{ fontWeight: 600 }}>
+                  {m.name}
+                  {m.id === me && <span className="dim"> (you)</span>}
+                </span>
+                {isHost && m.id !== me && (sr.phase === "lobby" || sr.phase === "results") && (
+                  <button className="btn sm ghost" title="Kick" onClick={() => run("kick", { targetId: m.id })}>
+                    <UserX size={14} />
+                  </button>
+                )}
+              </div>
+            ))}
+            {sr.phase === "lobby" && sr.members.length < 2 && (
+              <div className="tiny dim" style={{ marginTop: 6 }}>Send the code <b>{code}</b> to your friends. You can also start solo to try it out.</div>
+            )}
+          </div>
+          <Chat room={sr} act={run} canChat={isMember} />
+        </aside>
+      </div>
+
+      {editing && (
+        <div className="modal-back" onClick={() => setEditing(false)}>
+          <div className="card modal" onClick={(e) => e.stopPropagation()}>
+            <h2 style={{ fontSize: 20, marginBottom: 12 }}>Your profile</h2>
+            <ProfileSetup existing={session} onDone={() => setEditing(false)} />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,332 @@
+import "server-only";
+import Anthropic from "@anthropic-ai/sdk";
+import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
+import { z } from "zod";
+import { FOOTBALLER_BY_ID } from "./football";
+import { NATIONS } from "./data/clubs";
+import { getItem, slotFit } from "./items";
+import type { Item, JudgeResult, PanelReport, Room, TeamVerdict } from "./types";
+
+const MODEL = "claude-opus-5-5";
+
+export const aiAvailable = () => !!process.env.ANTHROPIC_API_KEY;
+
+let client: Anthropic | null = null;
+const getClient = () => (client ??= new Anthropic());
+
+/** Structured-output call with server-side refusal fallback enabled. */
+async function ask<T extends z.ZodType>(opts: {
+  system: string;
+  prompt: string;
+  schema: T;
+  effort: "low" | "medium" | "high";
+}): Promise<z.infer<T>> {
+  const res = await getClient().beta.messages.parse({
+    model: MODEL,
+    max_tokens: 16000,
+    betas: ["server-side-fallback-2026-07-01"],
+    fallbacks: "default",
+    system: opts.system,
+    messages: [{ role: "user", content: opts.prompt }],
+    output_config: { effort: opts.effort, format: betaZodOutputFormat(opts.schema) },
+  });
+  if (res.stop_reason === "refusal") throw new Error("The AI declined this request.");
+  if (!res.parsed_output) throw new Error(`AI returned no usable output (${res.stop_reason}).`);
+  return res.parsed_output as z.infer<T>;
+}
+
+// ------------------------------------------------------------------ pool generation
+const PoolSchema = z.object({
+  title: z.string(),
+  blurb: z.string(),
+  slotLabels: z.array(z.string()),
+  items: z.array(
+    z.object({
+      name: z.string(),
+      emoji: z.string(),
+      description: z.string(),
+      slot: z.string(),
+      tags: z.array(z.string()),
+      rating: z.number(),
+    }),
+  ),
+});
+
+export async function generatePool(topic: string, slotCount: number, players: number) {
+  const count = Math.min(120, Math.max(40, Math.ceil(players * slotCount * 2.5)));
+  const out = await ask({
+    effort: "medium",
+    schema: PoolSchema,
+    system:
+      "You design draft-game pools for a party game where friends take turns drafting the best collection on a theme. " +
+      "Pools must be varied, real (no made-up entries unless the theme is fictional), and fun to argue about.",
+    prompt: `Theme: "${topic}"
+
+Build a draft pool for ${players} players who each draft ${slotCount} picks.
+
+1. slotLabels: exactly ${slotCount} short role names that a complete collection on this theme needs (e.g. for "fast food meal": Burger, Side, Drink, Dessert...; for "video game party": Shooter, RPG, Platformer...). Distinct, 1–3 words each.
+2. items: exactly ${count} real, well-known entries. Spread them across all slots (at least ${Math.ceil(count / slotCount) - 2} per slot). "slot" must exactly match one slotLabel.
+   - rating: 50–99, your honest quality/greatness rating. Use the full range: a few elite 93+, many in the 75–90 band, a real tail of decent-but-flawed picks under 72.
+   - tags: 1–3 short sub-category tags shared by several items (era, region, brand, genre, style…) so random categories can be rolled from them.
+   - emoji: one emoji that fits. description: one punchy line (max 14 words).
+3. title: a catchy name for this draft. blurb: one sentence hyping it up.`,
+  });
+
+  const labels = out.slotLabels.slice(0, slotCount).map((s) => s.trim().slice(0, 24));
+  while (labels.length < slotCount) labels.push(`Pick ${labels.length + 1}`);
+  const seen = new Set<string>();
+  const items: Item[] = [];
+  for (const it of out.items) {
+    const key = it.name.trim().toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    const rating = Math.round(Math.min(99, Math.max(40, it.rating)));
+    const slot = labels.find((l) => l.toLowerCase() === it.slot.trim().toLowerCase()) ?? labels[items.length % labels.length];
+    items.push({
+      id: `c${items.length}`,
+      name: it.name.trim().slice(0, 60),
+      emoji: it.emoji.slice(0, 8),
+      sub: it.description.slice(0, 120),
+      tags: it.tags.map((t) => t.trim().slice(0, 30)).filter(Boolean).slice(0, 3),
+      slotHint: slot,
+      rating,
+      price: priceForRating(rating),
+    });
+  }
+  return { title: out.title.slice(0, 60), blurb: out.blurb.slice(0, 200), slotLabels: labels, items };
+}
+
+function priceForRating(r: number) {
+  if (r >= 95) return 14;
+  if (r >= 92) return 11;
+  if (r >= 89) return 8;
+  if (r >= 85) return 6;
+  if (r >= 80) return 4;
+  if (r >= 72) return 2;
+  return 1;
+}
+
+// ------------------------------------------------------------------ judging
+function describeTeams(room: Room) {
+  const d = room.draft!;
+  const football = room.settings.topic === "football";
+  return d.order
+    .map((pid) => {
+      const m = room.members.find((x) => x.id === pid);
+      const lines = d.slots.map((slot, i) => {
+        const p = d.teams[pid][i];
+        const it = p ? getItem(room, p.itemId) : null;
+        if (!it) return `  - ${slot.label}: (empty)`;
+        const fit = slotFit(it, slot, room.settings.topic);
+        let extra = "";
+        if (football) {
+          const f = FOOTBALLER_BY_ID.get(it.id);
+          if (f)
+            extra = ` | natural ${f.positions.join("/")} | ${NATIONS[f.nation]?.name ?? f.nation} | ${f.career
+              .map((c) => `${c.club} ${c.from}-${c.to}`)
+              .join(", ")}${f.legend ? " | LEGEND" : ""}`;
+        } else extra = ` | ${it.sub} | tags: ${it.tags.join(", ")} | natural slot: ${it.slotHint}`;
+        const pos = fit < 0.85 ? " [OUT OF POSITION]" : "";
+        return `  - ${slot.label}: ${it.name} (id ${it.id}, rating ${it.rating}, cost $${it.price})${pos}${extra}`;
+      });
+      const spent =
+        room.settings.mode === "budget" ? ` — spent $${room.settings.budget - d.budgets[pid]} of $${room.settings.budget}` : "";
+      return `TEAM of ${m?.name ?? "?"} (playerId: ${pid})${spent}\n${lines.join("\n")}`;
+    })
+    .join("\n\n");
+}
+
+function context(room: Room) {
+  const s = room.settings;
+  if (s.topic === "football") {
+    const f = s.filters;
+    const scope = [
+      f.legendsOnly && "legends only",
+      f.eras.length && `eras: ${f.eras.join(", ")}`,
+      f.leagues.length && `leagues: ${f.leagues.join(", ")}`,
+      f.clubs.length && `clubs: ${f.clubs.join(", ")}`,
+      f.nations.length && `nations: ${f.nations.join(", ")}`,
+    ]
+      .filter(Boolean)
+      .join("; ");
+    return `Football draft, formation ${s.formation}, ${s.mode === "budget" ? `budget mode ($${s.budget} each, random category per round)` : "snake draft"}. Pool: ${scope || "all-time, anyone"}. Judge every player at their peak.`;
+  }
+  return `Custom draft on the theme "${s.customTopic}" (${room.poolMeta?.title ?? ""}), slots: ${room.poolMeta?.slotLabels.join(", ")}. ${s.mode === "budget" ? `Budget mode, $${s.budget} each.` : "Snake draft."}`;
+}
+
+const LENSES = {
+  football: [
+    { judge: "The Tactician", lens: "Formation fit and balance: does every player suit their slot, is there defensive solidity AND attacking threat, would this XI actually function on a pitch? Out-of-position picks hurt." },
+    { judge: "The Scout", lens: "Raw individual quality at peak: ratings, honours, big-game record, Ballon d'Or level talent; punish weak links, reward depth of world-class players." },
+    { judge: "The Pundit", lens: "Chemistry and intangibles: shared clubs/eras/nations, leadership, mentality, partnerships that existed in real life, and pure entertainment value." },
+  ],
+  custom: [
+    { judge: "The Critic", lens: "Objective quality of each pick within the theme — the best-in-class choices win, weak links are punished." },
+    { judge: "The Curator", lens: "Coherence and synergy: does the collection work together as a whole, does each pick suit its slot, is it balanced?" },
+    { judge: "The Crowd", lens: "Popularity, hype and fun: which collection would most people actually want, cultural impact, iconic status." },
+  ],
+};
+
+const PanelSchema = z.object({
+  scores: z.array(z.object({ playerId: z.string(), score: z.number(), note: z.string() })),
+});
+
+const HeadSchema = z.object({
+  headline: z.string(),
+  crossCheck: z.string(),
+  verdicts: z.array(
+    z.object({
+      playerId: z.string(),
+      teamName: z.string(),
+      overall: z.number(),
+      subscores: z.array(z.object({ label: z.string(), score: z.number() })),
+      strengths: z.array(z.string()),
+      weaknesses: z.array(z.string()),
+      mvpItemId: z.string(),
+      summary: z.string(),
+      roast: z.string(),
+    }),
+  ),
+  ranking: z.array(z.string()),
+});
+
+export async function aiJudge(room: Room): Promise<JudgeResult> {
+  const teams = describeTeams(room);
+  const ctx = context(room);
+  const lenses = LENSES[room.settings.topic === "football" ? "football" : "custom"];
+
+  const panel: PanelReport[] = await Promise.all(
+    lenses.map(async (l) => {
+      const r = await ask({
+        effort: "medium",
+        schema: PanelSchema,
+        system: `You are ${l.judge}, one of three independent judges on a draft-game panel. Your lens: ${l.lens} Judge ONLY through your lens. Be decisive and specific — name players/picks. Scores are 0–100 with one decimal; separate the teams clearly rather than bunching them.`,
+        prompt: `${ctx}\n\n${teams}\n\nScore every team (use the exact playerId). note: 2 sentences max explaining the score.`,
+      });
+      return { judge: l.judge, lens: l.lens, scores: r.scores };
+    }),
+  );
+
+  const panelText = panel
+    .map((p) => `${p.judge} (${p.lens})\n${p.scores.map((s) => `  ${s.playerId}: ${s.score} — ${s.note}`).join("\n")}`)
+    .join("\n\n");
+
+  const head = await ask({
+    effort: "high",
+    schema: HeadSchema,
+    system:
+      "You are the Head Judge of a draft game between friends. Three panel judges scored independently through different lenses. " +
+      "Cross-check them: where they disagree, re-examine the actual picks yourself and decide who is right. Then deliver the final verdict. " +
+      "Be fair, specific and entertaining — friends will screenshot this. Never let a team win just for being listed first.",
+    prompt: `${ctx}
+
+${teams}
+
+PANEL REPORTS
+${panelText}
+
+Deliver:
+- verdicts: one per team (exact playerId). overall 0–100 with one decimal (the final rating, informed by but not just an average of the panel). subscores: 4 labelled scores (football: Attack, Midfield, Defence, Chemistry; custom: Quality, Synergy, Iconic, Balance). strengths/weaknesses: 2–3 short bullets each. mvpItemId: the id of the team's best pick. teamName: a funny nickname for the team. summary: 2–3 sentences. roast: one savage-but-friendly line.
+- ranking: playerIds best to worst (must agree with overall).
+- crossCheck: 2–4 sentences on where the panel disagreed and how you settled it.
+- headline: one dramatic line announcing the winner.`,
+  });
+
+  const ids = new Set(room.draft!.order);
+  const verdicts = head.verdicts
+    .filter((v) => ids.has(v.playerId))
+    .map((v) => ({ ...v, overall: Math.round(Math.min(100, Math.max(0, v.overall)) * 10) / 10 }));
+  for (const pid of ids) if (!verdicts.some((v) => v.playerId === pid)) verdicts.push(offlineVerdict(room, pid));
+  verdicts.sort((a, b) => b.overall - a.overall);
+  return {
+    source: "ai",
+    headline: head.headline,
+    verdicts,
+    ranking: verdicts.map((v) => v.playerId),
+    panel,
+    crossCheck: head.crossCheck,
+    finishedAt: Date.now(),
+  };
+}
+
+// ------------------------------------------------------------------ offline fallback
+function offlineVerdict(room: Room, pid: string): TeamVerdict {
+  const d = room.draft!;
+  const m = room.members.find((x) => x.id === pid);
+  const picks = d.slots.map((slot, i) => {
+    const p = d.teams[pid][i];
+    const it = p ? getItem(room, p.itemId) : null;
+    return { slot, it, fit: it ? slotFit(it, slot, room.settings.topic) : 0 };
+  });
+  const valid = picks.filter((p) => p.it);
+  const eff = valid.map((p) => p.it!.rating * p.fit);
+  const avg = eff.length ? eff.reduce((a, b) => a + b, 0) / eff.length : 0;
+  const best = [...valid].sort((a, b) => b.it!.rating - a.it!.rating)[0];
+  const weakest = valid
+    .filter((p) => p !== best)
+    .sort((a, b) => a.it!.rating * a.fit - b.it!.rating * b.fit)[0];
+  // Chemistry: real teammates (same club, overlapping years) or compatriots for football;
+  // shared tags for custom topics.
+  let links = 0;
+  for (let i = 0; i < valid.length; i++)
+    for (let j = i + 1; j < valid.length; j++) {
+      const a = valid[i].it!, b = valid[j].it!;
+      if (room.settings.topic === "football") {
+        const fa = FOOTBALLER_BY_ID.get(a.id), fb = FOOTBALLER_BY_ID.get(b.id);
+        if (!fa || !fb) continue;
+        const teammates = fa.career.some((x) => fb.career.some((y) => x.club === y.club && x.from <= y.to && y.from <= x.to));
+        if (teammates) links += 1;
+        else if (fa.nation === fb.nation) links += 0.4;
+      } else if (a.tags.some((t) => b.tags.includes(t))) links++;
+    }
+  links = Math.round(links);
+  const chem = Math.min(100, 45 + links * 5);
+  const oop = valid.filter((p) => p.fit < 0.85).length;
+  const overall = Math.round((avg * 0.85 + chem * 0.15 - oop * 1.5) * 10) / 10;
+  const group = (roles: string[]) => {
+    const g = valid.filter((p) => roles.includes(p.slot.role));
+    return g.length ? Math.round(g.reduce((a, p) => a + p.it!.rating * p.fit, 0) / g.length) : Math.round(avg);
+  };
+  const football = room.settings.topic === "football";
+  return {
+    playerId: pid,
+    teamName: `${m?.name ?? "?"} FC`,
+    overall,
+    subscores: football
+      ? [
+          { label: "Attack", score: group(["ST", "CF", "LW", "RW", "CAM"]) },
+          { label: "Midfield", score: group(["CM", "CDM", "CAM", "LM", "RM"]) },
+          { label: "Defence", score: group(["CB", "LB", "RB", "LWB", "RWB", "GK"]) },
+          { label: "Chemistry", score: chem },
+        ]
+      : [
+          { label: "Quality", score: Math.round(avg) },
+          { label: "Synergy", score: chem },
+          { label: "Iconic", score: best ? best.it!.rating : 0 },
+          { label: "Balance", score: Math.round(100 - oop * 10) },
+        ],
+    strengths: best ? [`${best.it!.name} (${best.it!.rating}) carries the team`] : [],
+    weaknesses: [
+      ...(weakest ? [`${weakest.it!.name} is the weak link`] : []),
+      ...(oop ? [`${oop} pick${oop > 1 ? "s" : ""} out of position`] : []),
+    ],
+    mvpItemId: best?.it?.id ?? "",
+    summary: `Average effective rating ${avg.toFixed(1)} with ${links} ${room.settings.topic === "football" ? "real-life teammate links" : "shared-category links"}.`,
+    roast: weakest ? `Picking ${weakest.it!.name} was a choice.` : "No notes.",
+  };
+}
+
+export function offlineJudge(room: Room, note?: string): JudgeResult {
+  const verdicts = room.draft!.order.map((pid) => offlineVerdict(room, pid)).sort((a, b) => b.overall - a.overall);
+  const winner = room.members.find((m) => m.id === verdicts[0]?.playerId);
+  return {
+    source: "offline",
+    headline: `${winner?.name ?? "Someone"} takes it on the numbers!`,
+    verdicts,
+    ranking: verdicts.map((v) => v.playerId),
+    panel: [],
+    crossCheck: "Scored by the built-in calculator: average rating adjusted for position fit, plus chemistry links.",
+    finishedAt: Date.now(),
+    note,
+  };
+}

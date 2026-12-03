@@ -1,0 +1,47 @@
+# Draft Night 🎲
+
+Online party draft games for you and your friends. Pick a username, create a room, send the 4-letter code, and draft.
+
+**Draft game**
+- **Football**: ~500 real players tagged by era (1950s–2020s), club, league, nation and *Legend*. Filter any combo (e.g. "2000s + Premier League", "Barcelona", "Legends only", or nothing for all-time). Choose from 8 formations.
+- **Any topic (AI)**: type "fast food items", "rappers", "video games"… and Claude builds the slots and the pool with ratings and prices.
+- **Snake draft**: take turns picking from the whole pool. Once a pick is taken it's gone.
+- **Budget draft**: everyone gets $50 (adjustable). Each round rolls a random category plus a market of picks for one slot, and everyone buys at the same time.
+- **AI judges**: three judges score every team independently (Tactician / Scout / Pundit), then a Head Judge cross-checks them, settles disagreements and gives final ratings, MVPs and roasts. Without an API key, a built-in calculator does the scoring instead.
+- Room chat, pick timers, host autopick/kick, a win leaderboard.
+
+## Run it locally
+
+```powershell
+cd game-hub
+npm install
+npm run dev
+```
+
+Open http://localhost:3100. Without a `.env.local` it uses an in-memory store, so it works on one machine only and resets on restart.
+To test multiplayer locally, open a second browser (or a private window) and pick a different username.
+
+## Put it online (free)
+
+1. **Supabase**: create a new free project at supabase.com (keep it separate from your research-platform project).
+   Open SQL Editor and run [`supabase/schema.sql`](supabase/schema.sql).
+2. **Anthropic API key** (for AI judges and custom topics): console.anthropic.com → API keys. A game with 4 players costs roughly a few cents.
+3. **Vercel**: push this repo to GitHub, then Vercel → *Add New Project* → import the repo, and set **Root Directory = `game-hub`**.
+   Add these environment variables (all from Supabase → Settings → API, plus your Anthropic key):
+
+   | Name | Value |
+   |---|---|
+   | `NEXT_PUBLIC_SUPABASE_URL` | Project URL |
+   | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | anon / publishable key |
+   | `SUPABASE_SERVICE_ROLE_KEY` | service_role / secret key (server only) |
+   | `ANTHROPIC_API_KEY` | your Claude API key |
+
+4. Deploy, then send friends the `https://<your-project>.vercel.app` link.
+
+## How it works
+
+- `src/lib/data/` holds the football database, one line per player: `Name|Positions|Rating|Nation|Club 1999-2007;…|L`. Add players by adding lines.
+- `src/lib/engine.ts` holds all game rules on the server: snake order, budget markets, timers and validation.
+- `src/lib/ai.ts` holds pool generation and the judging panel (Claude `claude-opus-5-5` with structured outputs and server-side refusal fallback).
+- Rooms are one JSON row with optimistic version locking. Browsers get live updates through Supabase Realtime, with polling as a fallback.
+- Usernames have no password: a random token is stored in the browser and its hash on the server.

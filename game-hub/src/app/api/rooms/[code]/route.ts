@@ -1,0 +1,155 @@
+import { after } from "next/server";
+import { HttpError, errorResponse, requirePlayer } from "@/lib/auth";
+import { aiAvailable } from "@/lib/ai";
+import {
+  beginDraft,
+  budgetLock,
+  chat,
+  forceAdvance,
+  join,
+  leave,
+  mutateRoom,
+  resetToLobby,
+  sanitizeSettings,
+  snakePick,
+  tick,
+  validateFootballPool,
+  viewFor,
+} from "@/lib/engine";
+import { runGenerate, runJudge } from "@/lib/jobs";
+import { getStore } from "@/lib/store";
+import type { Room } from "@/lib/types";
+
+export const maxDuration = 300;
+
+const isJudging = (r: Room) => r.phase === "judging";
+const norm = (c: string) => c.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
+
+function respond(room: Room, viewerId: string | null) {
+  return Response.json({
+    room: viewFor(room, viewerId),
+    serverNow: Date.now(),
+    ai: aiAvailable(),
+    store: getStore().kind,
+  });
+}
+
+export async function GET(req: Request, ctx: RouteContext<"/api/rooms/[code]">) {
+  try {
+    const code = norm((await ctx.params).code);
+    let viewer: string | null = null;
+    try {
+      viewer = (await requirePlayer(req)).id;
+    } catch {}
+    let room = await getStore().getRoom(code);
+    if (!room) throw new HttpError(404, "Room not found. Check the code?");
+    // Lazily apply expired pick timers.
+    if (room.phase === "drafting" && room.draft?.deadline && Date.now() >= room.draft.deadline) {
+      room = await mutateRoom(code, (r) => tick(r));
+      if (room.phase === "judging") after(() => runJudge(code));
+    }
+    return respond(room, viewer);
+  } catch (e) {
+    return errorResponse(e);
+  }
+}
+
+export async function POST(req: Request, ctx: RouteContext<"/api/rooms/[code]">) {
+  try {
+    const code = norm((await ctx.params).code);
+    const me = await requirePlayer(req);
+    const body = await req.json();
+    const action = String(body.action ?? "");
+    const isHost = (r: Room) => {
+      if (r.hostId !== me.id) throw new HttpError(403, "Only the host can do that.");
+    };
+    const isMember = (r: Room) => {
+      if (!r.members.some((m) => m.id === me.id)) throw new HttpError(403, "Join the room first.");
+    };
+
+    const job: { next: "judge" | "generate" | null } = { next: null };
+    const room = await mutateRoom(code, (r) => {
+      job.next = null;
+      switch (action) {
+        case "join":
+          return join(r, me);
+        case "leave":
+          return leave(r, me.id);
+        case "kick": {
+          isHost(r);
+          if (r.phase !== "lobby" && r.phase !== "results") throw new HttpError(400, "Can only kick between games.");
+          const t = String(body.targetId);
+          if (t === me.id) return false;
+          r.members = r.members.filter((m) => m.id !== t);
+          return;
+        }
+        case "settings":
+          isHost(r);
+          if (r.phase !== "lobby") throw new HttpError(400, "Settings are locked once the draft starts.");
+          r.settings = sanitizeSettings(body.settings ?? {}, r.settings);
+          r.error = null;
+          return;
+        case "start": {
+          isHost(r);
+          if (r.phase !== "lobby") throw new HttpError(400, "Already started.");
+          r.error = null;
+          if (r.settings.topic === "custom") {
+            if (!aiAvailable())
+              throw new HttpError(400, "Custom topics need the AI (ANTHROPIC_API_KEY isn't set on the server).");
+            if (r.settings.customTopic.trim().length < 2) throw new HttpError(400, "Type a topic first.");
+            r.pool = [];
+            r.poolMeta = null;
+            r.phase = "generating";
+            job.next = "generate";
+            return;
+          }
+          validateFootballPool(r);
+          r.pool = [];
+          r.poolMeta = null;
+          beginDraft(r);
+          return;
+        }
+        case "pick":
+          isMember(r);
+          tick(r);
+          if (r.phase !== "drafting") return;
+          snakePick(r, me.id, String(body.itemId), Number(body.slot));
+          if (isJudging(r)) job.next = "judge";
+          return;
+        case "lock":
+          isMember(r);
+          tick(r);
+          if (r.phase !== "drafting") return;
+          budgetLock(r, me.id, body.itemId === null ? null : String(body.itemId));
+          if (isJudging(r)) job.next = "judge";
+          return;
+        case "skip":
+          isHost(r);
+          forceAdvance(r);
+          if (isJudging(r)) job.next = "judge";
+          return;
+        case "rejudge":
+          isHost(r);
+          if (r.phase !== "judging" && r.phase !== "results") throw new HttpError(400, "Nothing to judge yet.");
+          r.phase = "judging";
+          r.results = null;
+          job.next = "judge";
+          return;
+        case "chat":
+          isMember(r);
+          return chat(r, me, String(body.text ?? ""));
+        case "lobby":
+          isHost(r);
+          resetToLobby(r);
+          return;
+        default:
+          throw new HttpError(400, "Unknown action.");
+      }
+    });
+    if (job.next === "judge") after(() => runJudge(code));
+    if (job.next === "generate") after(() => runGenerate(code));
+    return respond(room, me.id);
+  } catch (e) {
+    return errorResponse(e);
+  }
+}
