@@ -1,29 +1,24 @@
 "use client";
 import { useMemo, useState } from "react";
-import { Check, Lock, Search, SkipForward, Wallet } from "lucide-react";
+import { Check, Gavel, Hand, Search, SkipForward, Wallet } from "lucide-react";
 import { useNow } from "@/lib/client";
 import { FOOTBALLERS, matchFilters } from "@/lib/football";
-import { getItem, slotFit, SNAKE_TURN } from "@/lib/items";
+import { SECTIONS, simplePos } from "@/lib/formations";
+import { fitsSlot, getItem, slotFit, slotSection, SNAKE_TURN } from "@/lib/items";
 import type { Item, Member, Room } from "@/lib/types";
 import { Pitch } from "./Pitch";
 import { Avatar, Rating } from "./ui";
 
 type Act = (action: string, extra?: Record<string, unknown>) => Promise<unknown>;
+type Run = (a: string, extra?: Record<string, unknown>) => Promise<boolean>;
 
-const GROUPS: Record<string, string[]> = {
-  GK: ["GK"],
-  DEF: ["CB", "LB", "RB", "LWB", "RWB"],
-  MID: ["CDM", "CM", "CAM", "LM", "RM"],
-  ATT: ["ST", "CF", "LW", "RW"],
-};
-
-function Timer({ deadline, total, now }: { deadline: number | null; total: number; now: () => number }) {
+function Timer({ deadline, total, now, lowAt = 10 }: { deadline: number | null; total: number; now: () => number; lowAt?: number }) {
   useNow(250);
   if (!deadline || !total) return null;
   const left = Math.max(0, (deadline - now()) / 1000);
   return (
     <div className="col" style={{ gap: 4, minWidth: 90, alignItems: "flex-end" }}>
-      <div className={`timer ${left < 10 ? "low" : ""}`}>{Math.ceil(left)}s</div>
+      <div className={`timer ${left < lowAt ? "low" : ""}`}>{Math.ceil(left)}s</div>
       <div className="timerbar">
         <i style={{ width: `${Math.min(100, (left / total) * 100)}%` }} />
       </div>
@@ -37,8 +32,9 @@ export function Draft({ room, me, act, now, isHost }: { room: Room; me: string; 
   const [err, setErr] = useState<string | null>(null);
   const memberById = (id: string) => room.members.find((m) => m.id === id);
   const lastFeed = d.feed[d.feed.length - 1];
+  const auction = room.settings.mode === "auction";
 
-  const run = async (a: string, extra?: Record<string, unknown>) => {
+  const run: Run = async (a, extra) => {
     setErr(null);
     try {
       await act(a, extra);
@@ -51,10 +47,10 @@ export function Draft({ room, me, act, now, isHost }: { room: Room; me: string; 
 
   return (
     <div className="col" style={{ gap: 0 }}>
-      {room.settings.mode === "snake" ? (
-        <SnakeBanner room={room} me={me} now={now} memberById={memberById} isHost={isHost} run={run} />
+      {auction ? (
+        <AuctionBanner room={room} now={now} isHost={isHost} run={run} />
       ) : (
-        <BudgetBanner room={room} me={me} now={now} memberById={memberById} isHost={isHost} run={run} />
+        <SnakeBanner room={room} me={me} now={now} memberById={memberById} isHost={isHost} run={run} />
       )}
       {err && <div className="err" style={{ marginBottom: 12 }}>{err}</div>}
       <div className="draft-grid">
@@ -69,35 +65,40 @@ export function Draft({ room, me, act, now, isHost }: { room: Room; me: string; 
               );
             })}
           </div>
-          <Pitch room={room} slots={d.slots} picks={d.teams[viewing] ?? []} fresh={lastFeed?.by === viewing ? lastFeed.itemId : null} />
-          {room.settings.mode === "budget" && (
-            <div className="row small">
-              <Wallet size={14} />
-              <span className="muted">{viewing === me ? "Your" : `${memberById(viewing)?.name}'s`} budget left:</span>
-              <span className="price">${d.budgets[viewing]}</span>
-            </div>
-          )}
+          <Pitch room={room} slots={d.slots[viewing] ?? []} picks={d.teams[viewing] ?? []} fresh={lastFeed?.by === viewing ? lastFeed.itemId : null} />
+          {auction && <Wallets room={room} me={me} memberById={memberById} />}
           <Feed room={room} memberById={memberById} />
         </div>
         <div className="col">
-          {room.settings.mode === "snake" ? (
-            <SnakePool room={room} me={me} run={run} />
-          ) : (
-            <BudgetMarket room={room} me={me} run={run} />
-          )}
+          {auction ? <AuctionLot room={room} me={me} now={now} run={run} memberById={memberById} /> : <SnakePool room={room} me={me} run={run} />}
         </div>
       </div>
     </div>
   );
 }
 
-// ------------------------------------------------------------------ banners
-function SnakeBanner({ room, me, now, memberById, isHost, run }: BannerProps) {
+// ------------------------------------------------------------------ snake
+function SnakeBanner({
+  room,
+  me,
+  now,
+  memberById,
+  isHost,
+  run,
+}: {
+  room: Room;
+  me: string;
+  now: () => number;
+  memberById: (id: string) => Member | undefined;
+  isHost: boolean;
+  run: Run;
+}) {
   const d = room.draft!;
   const turn = SNAKE_TURN(d.order, d.pickNo);
   const tm = memberById(turn);
   const mine = turn === me;
   const round = Math.floor(d.pickNo / d.order.length) + 1;
+  const rounds = Math.ceil(d.totalPicks / d.order.length);
   const upcoming = Array.from({ length: Math.min(8, d.totalPicks - d.pickNo) }, (_, i) => SNAKE_TURN(d.order, d.pickNo + i));
   return (
     <>
@@ -108,7 +109,7 @@ function SnakeBanner({ room, me, now, memberById, isHost, run }: BannerProps) {
             {mine ? "You're on the clock!" : `${tm?.name ?? "?"} is picking…`}
           </div>
           <div className="small muted">
-            Round {round} of {d.slots.length} · pick {d.pickNo + 1} of {d.totalPicks}
+            Round {round} of {rounds} · pick {d.pickNo + 1} of {d.totalPicks}
             {mine && " · choose a player, then a slot"}
           </div>
         </div>
@@ -134,52 +135,7 @@ function SnakeBanner({ room, me, now, memberById, isHost, run }: BannerProps) {
   );
 }
 
-type BannerProps = {
-  room: Room;
-  me: string;
-  now: () => number;
-  memberById: (id: string) => Member | undefined;
-  isHost: boolean;
-  run: (a: string, extra?: Record<string, unknown>) => Promise<boolean>;
-};
-
-function BudgetBanner({ room, me, now, memberById, isHost, run }: BannerProps) {
-  const d = room.draft!;
-  const slot = d.slots[d.round];
-  const lockedCount = Object.values(d.locked).filter(Boolean).length;
-  return (
-    <div className="turn-banner">
-      <div className="col grow" style={{ gap: 6 }}>
-        <div className="small muted">
-          Round {d.round + 1} of {d.slots.length} · buying a <b style={{ color: "var(--text)" }}>{slot.label}</b>
-        </div>
-        <div className="category-roll">🎲 {d.market?.category}</div>
-      </div>
-      <div className="row">
-        {d.order.map((pid) => {
-          const m = memberById(pid);
-          return m ? (
-            <div key={pid} title={`${m.name}: ${d.locked[pid] ? "locked in" : "thinking"}`} style={{ position: "relative", opacity: d.locked[pid] ? 1 : 0.45 }}>
-              <Avatar who={m} size="sm" />
-              {d.locked[pid] && <Check size={12} style={{ position: "absolute", bottom: -4, right: -4, background: "var(--ok)", color: "#000", borderRadius: 6 }} />}
-            </div>
-          ) : null;
-        })}
-        <span className="tiny dim">{lockedCount}/{d.order.length}</span>
-      </div>
-      {isHost && (
-        <button className="btn sm" onClick={() => run("skip")} title="Reveal now — anyone not locked gets an autopick">
-          <SkipForward size={14} /> Reveal
-        </button>
-      )}
-      <Timer deadline={d.deadline} total={room.settings.pickTimer} now={now} />
-      {d.locked[me] && <span className="badge lime"><Lock size={11} /> Locked — {d.order.length - lockedCount} to go</span>}
-    </div>
-  );
-}
-
-// ------------------------------------------------------------------ snake pool
-function SnakePool({ room, me, run }: { room: Room; me: string; run: BannerProps["run"] }) {
+function SnakePool({ room, me, run }: { room: Room; me: string; run: Run }) {
   const d = room.draft!;
   const football = room.settings.topic === "football";
   const myTurn = SNAKE_TURN(d.order, d.pickNo) === me;
@@ -208,20 +164,21 @@ function SnakePool({ room, me, run }: { room: Room; me: string; run: BannerProps
     return m;
   }, [d.teams]);
 
-  const groups = football ? ["ALL", ...Object.keys(GROUPS)] : ["ALL", ...(room.poolMeta?.slotLabels ?? [])];
+  const groups = football ? ["ALL", ...SECTIONS.map((s) => s.key)] : ["ALL", ...(room.poolMeta?.slotLabels ?? [])];
   const qq = q.trim().toLowerCase();
   const shown = pool.filter((it) => {
     if (hideTaken && taken.has(it.id)) return false;
     if (group !== "ALL") {
-      if (football ? !it.positions?.some((p) => GROUPS[group].includes(p)) : it.slotHint !== group) return false;
+      const roles = SECTIONS.find((s) => s.key === group)?.roles as readonly string[] | undefined;
+      if (football ? !it.positions?.some((p) => roles?.includes(simplePos(p))) : it.slotHint !== group) return false;
     }
-    if (qq && !(`${it.name} ${it.sub} ${it.tags.join(" ")}`.toLowerCase().includes(qq))) return false;
+    if (qq && !`${it.name} ${it.sub} ${it.tags.join(" ")}`.toLowerCase().includes(qq)) return false;
     return true;
   });
 
   const myTeam = d.teams[me] ?? [];
   const slotChoices = sel
-    ? d.slots
+    ? (d.slots[me] ?? [])
         .map((s, i) => ({ s, i, fit: slotFit(sel, s, room.settings.topic) }))
         .filter(({ i }) => !myTeam[i])
         .sort((a, b) => b.fit - a.fit)
@@ -308,72 +265,216 @@ function SnakePool({ room, me, run }: { room: Room; me: string; run: BannerProps
   );
 }
 
-// ------------------------------------------------------------------ budget market
-function BudgetMarket({ room, me, run }: { room: Room; me: string; run: BannerProps["run"] }) {
-  const d = room.draft!;
-  const [busy, setBusy] = useState<string | null>(null);
-  if (!d.market) return null;
-  const slot = d.slots[d.round];
-  const items = d.market.itemIds.map((id) => getItem(room, id)).filter((x): x is Item => !!x);
-  const remainingAfter = d.slots.length - d.round - 1;
-  const cap = (d.budgets[me] ?? 0) - remainingAfter;
-  const mine = d.locked[me];
-  const playing = me in d.locked;
+// ------------------------------------------------------------------ auction
+function AuctionBanner({ room, now, isHost, run }: { room: Room; now: () => number; isHost: boolean; run: Run }) {
+  const a = room.draft!.auction!;
+  const lot = a.lot;
+  return (
+    <div className="turn-banner" style={{ flexWrap: "wrap" }}>
+      <div className="col grow" style={{ gap: 8 }}>
+        <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+          {a.sections.map((s, i) => (
+            <span key={s.key} className={`badge ${i === a.section ? "lime" : i < a.section ? "" : "violet"}`} style={{ opacity: i < a.section ? 0.55 : 1 }}>
+              {i < a.section && <Check size={11} />} {s.label}
+            </span>
+          ))}
+        </div>
+        <div className="small muted">
+          <Gavel size={13} style={{ verticalAlign: -2 }} /> Lot {a.lotNo} · {a.sections[a.section]?.label ?? "Done"}
+          {a.unsoldStreak > 0 && ` · ${a.unsoldStreak} unsold in a row (autofill after 3)`}
+        </div>
+      </div>
+      {isHost && lot && (
+        <button className="btn sm" onClick={() => run("skip")} title="Close this lot now: sold to the high bidder, or unsold">
+          <SkipForward size={14} /> {lot.leader ? "Sold!" : "Next lot"}
+        </button>
+      )}
+      <Timer deadline={lot?.endsAt ?? null} total={room.settings.bidTimer} now={now} lowAt={4} />
+    </div>
+  );
+}
 
-  async function lock(id: string | null) {
-    setBusy(id ?? "none");
-    await run("lock", { itemId: id });
-    setBusy(null);
+function AuctionLot({
+  room,
+  me,
+  now,
+  run,
+  memberById,
+}: {
+  room: Room;
+  me: string;
+  now: () => number;
+  run: Run;
+  memberById: (id: string) => Member | undefined;
+}) {
+  useNow(500);
+  const d = room.draft!;
+  const a = d.auction!;
+  const lot = a.lot;
+  const [custom, setCustom] = useState("");
+  const [busy, setBusy] = useState(false);
+  const item = lot ? getItem(room, lot.itemId) : null;
+  const last = a.last && now() - a.last.at < 6000 ? a.last : null;
+  const lastItem = last ? getItem(room, last.itemId) : null;
+
+  if (!lot || !item) return <div className="card"><span className="spinner" /></div>;
+
+  const budget = d.budgets[me] ?? 0;
+  const eligible = lot.eligible.includes(me);
+  const leading = lot.leader === me;
+  const passed = lot.passed.includes(me);
+  const min = lot.leader ? lot.bid + 1 : 0;
+  const leader = lot.leader ? memberById(lot.leader) : null;
+  const sec = a.sections[a.section]?.key;
+  const mySlot = (d.slots[me] ?? []).find((sl, i) => !d.teams[me]?.[i] && slotSection(room, sl) === sec && fitsSlot(room, item, sl));
+  const quick = [...new Set([min, min + 1, min + 3, min + 5, min + 10])].filter((x) => x <= budget).slice(0, 4);
+
+  async function go(action: "bid" | "pass", amount?: number) {
+    setBusy(true);
+    await run(action, { amount, lotNo: lot!.no });
+    setBusy(false);
+    setCustom("");
   }
 
   return (
-    <div className="card tight">
-      <div className="row" style={{ marginBottom: 10, flexWrap: "wrap" }}>
-        <div className="grow">
-          <div style={{ fontWeight: 800 }}>Market · {slot.label}</div>
-          <div className="tiny muted">
-            You can spend up to <span className="price">${Math.max(0, cap)}</span> this round (keep $1 per remaining slot).
+    <div className="col" style={{ gap: 12 }}>
+      {last && lastItem && (
+        <div className="note" style={{ animation: "slideIn .25s ease" }}>
+          {last.by ? (
+            <>
+              🔨 <b>{lastItem.name}</b> sold to <b>{last.by === me ? "you" : memberById(last.by)?.name}</b> for <span className="price">${last.price}</span>
+            </>
+          ) : (
+            <>🚫 <b>{lastItem.name}</b> went unsold</>
+          )}
+        </div>
+      )}
+
+      <div className="card" key={lot.no} style={{ animation: "slideIn .25s ease", borderColor: leading ? "var(--accent-2)" : undefined }}>
+        <div className="row" style={{ alignItems: "flex-start", marginBottom: 12 }}>
+          <span style={{ fontSize: 44, lineHeight: 1 }}>{item.emoji}</span>
+          <div className="grow" style={{ minWidth: 0 }}>
+            <div className="display" style={{ fontSize: 24, fontWeight: 800 }}>{item.name}</div>
+            <div className="small muted">{item.sub}</div>
+            {item.detail && (
+              <div
+                className="tiny dim"
+                title={item.detail}
+                style={{ marginTop: 4, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}
+              >
+                {item.detail}
+              </div>
+            )}
+          </div>
+          <Rating value={item.rating} />
+        </div>
+
+        <div className="row" style={{ alignItems: "flex-end", marginBottom: 12 }}>
+          <div className="col" style={{ gap: 2 }}>
+            <div className="tiny dim">{lot.leader ? "HIGH BID" : "OPENING BID"}</div>
+            <div className="big-score price">${lot.bid}</div>
+          </div>
+          <div className="grow small" style={{ paddingBottom: 8 }}>
+            {leader ? (
+              <span className="row" style={{ gap: 6 }}>
+                <Avatar who={leader} size="sm" /> <b>{lot.leader === me ? "You" : leader.name}</b>
+              </span>
+            ) : (
+              <span className="muted">No bids yet — first bid can be $0</span>
+            )}
           </div>
         </div>
-        {mine && (
-          <button className="btn sm ghost" onClick={() => lock(null)} disabled={!!busy}>
-            Change pick
-          </button>
+
+        <div className="row" style={{ gap: 8, flexWrap: "wrap", marginBottom: 14 }}>
+          {d.order.map((pid) => {
+            const m = memberById(pid);
+            if (!m) return null;
+            const inLot = lot.eligible.includes(pid);
+            const out = lot.passed.includes(pid);
+            const state = !inLot ? "doesn't need one" : pid === lot.leader ? "leading" : out ? "passed" : "in";
+            return (
+              <span key={pid} className="badge" title={`${m.name}: ${state}`} style={{ opacity: !inLot || out ? 0.4 : 1, borderColor: pid === lot.leader ? "var(--accent-2)" : undefined }}>
+                {m.avatar} {pid === me ? "You" : m.name} · {state === "in" ? `$${d.budgets[pid]}` : state}
+              </span>
+            );
+          })}
+        </div>
+
+        {!d.order.includes(me) ? (
+          <div className="small dim">Spectating.</div>
+        ) : !eligible ? (
+          <div className="small dim">You don&apos;t have an open {simplePos(item.positions?.[0] ?? "")} slot in this section — sit this one out.</div>
+        ) : leading ? (
+          <div className="badge lime" style={{ fontSize: 14, padding: "6px 12px" }}>You&apos;re winning at ${lot.bid} — hold your nerve</div>
+        ) : (
+          <div className="col" style={{ gap: 8 }}>
+            {mySlot && <div className="tiny dim">Would go in your <b>{mySlot.label}</b> slot · you have <span className="price">${budget}</span></div>}
+            <div className="wrap-row">
+              {quick.map((amt, i) => (
+                <button key={amt} className={`btn ${i === 0 ? "lime" : ""}`} disabled={busy} onClick={() => go("bid", amt)}>
+                  <Gavel size={14} /> ${amt}
+                </button>
+              ))}
+              {!quick.length && <span className="small dim">You can&apos;t afford the next bid (${min}).</span>}
+            </div>
+            <div className="row" style={{ gap: 8 }}>
+              <input
+                className="input"
+                style={{ maxWidth: 120 }}
+                inputMode="numeric"
+                placeholder={`$${min}+`}
+                value={custom}
+                onChange={(e) => setCustom(e.target.value.replace(/[^0-9]/g, ""))}
+                onKeyDown={(e) => e.key === "Enter" && custom && go("bid", Number(custom))}
+              />
+              <button className="btn sm" disabled={busy || !custom} onClick={() => go("bid", Number(custom))}>Bid</button>
+              <div className="grow" />
+              {!passed ? (
+                <button className="btn sm ghost" disabled={busy} onClick={() => go("pass")}>
+                  <Hand size={14} /> Pass
+                </button>
+              ) : (
+                <span className="tiny dim">You passed — bid to jump back in</span>
+              )}
+            </div>
+          </div>
+        )}
+
+        {lot.bids.length > 0 && (
+          <div className="tiny dim" style={{ marginTop: 12 }}>
+            {[...lot.bids].reverse().slice(0, 5).map((b, i) => (
+              <span key={i}>{i > 0 && " · "}{b.by === me ? "You" : memberById(b.by)?.name} ${b.amount}</span>
+            ))}
+          </div>
         )}
       </div>
-      <div className="market">
-        {items.map((it, i) => {
-          const cheapest = Math.min(...items.map((x) => x.price));
-          const poor = it.price > cap && it.price > cheapest;
-          const fit = slotFit(it, slot, room.settings.topic);
-          return (
-            <button
-              key={it.id}
-              className={`mcard ${mine === it.id ? "sel" : ""} ${poor ? "poor" : ""}`}
-              style={{ animationDelay: `${i * 40}ms` }}
-              disabled={poor || !playing || !!busy}
-              onClick={() => lock(it.id)}
-            >
-              <span className="tag-price price">${it.price}</span>
-              <span className="em">{it.emoji}</span>
-              <span className="nm">{it.name}</span>
-              <span className="tiny muted">{it.sub}</span>
-              <span className="row" style={{ marginTop: "auto" }}>
-                <Rating value={it.rating} />
-                {fit < 0.95 && room.settings.topic === "football" && <span className="tiny dim">{it.positions?.join("/")}</span>}
-                {mine === it.id && <span className="badge lime" style={{ marginLeft: "auto" }}><Lock size={11} /> Locked</span>}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+    </div>
+  );
+}
+
+function Wallets({ room, me, memberById }: { room: Room; me: string; memberById: (id: string) => Member | undefined }) {
+  const d = room.draft!;
+  return (
+    <div className="row small" style={{ flexWrap: "wrap", gap: 8 }}>
+      <Wallet size={14} />
+      {d.order.map((pid) => {
+        const m = memberById(pid);
+        const open = (d.teams[pid] ?? []).filter((p) => !p).length;
+        return (
+          <span key={pid} className="badge">
+            {m?.avatar} {pid === me ? "You" : m?.name} <span className="price">${d.budgets[pid]}</span>
+            <span className="dim"> · {open} open</span>
+          </span>
+        );
+      })}
     </div>
   );
 }
 
 // ------------------------------------------------------------------ feed
 function Feed({ room, memberById }: { room: Room; memberById: (id: string) => Member | undefined }) {
-  const feed = [...room.draft!.feed].reverse().slice(0, 20);
+  const d = room.draft!;
+  const feed = [...d.feed].reverse().slice(0, 20);
   if (!feed.length) return <div className="small dim">No picks yet.</div>;
   return (
     <div className="card tight">
@@ -386,10 +487,10 @@ function Feed({ room, memberById }: { room: Room; memberById: (id: string) => Me
             <div className="f" key={`${f.at}-${i}`}>
               {m && <Avatar who={m} size="sm" />}
               <span className="grow">
-                <b>{m?.name}</b> <span className="muted">took</span> {it?.emoji} <b>{it?.name}</b>
-                <span className="tiny dim"> · {room.draft!.slots[f.slot]?.label}{f.auto ? " · auto" : ""}</span>
+                <b>{m?.name}</b> <span className="muted">{f.auto && room.settings.mode === "auction" ? "got" : "took"}</span> {it?.emoji} <b>{it?.name}</b>
+                <span className="tiny dim"> · {d.slots[f.by]?.[f.slot]?.label}{f.auto ? " · auto" : ""}</span>
               </span>
-              {room.settings.mode === "budget" && it && <span className="price small">${it.price}</span>}
+              {room.settings.mode === "auction" && f.price !== undefined && <span className="price small">${f.price}</span>}
             </div>
           );
         })}

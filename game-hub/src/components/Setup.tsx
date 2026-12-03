@@ -1,6 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
-import { Crown, Shuffle, Sparkles, Swords, Wallet } from "lucide-react";
+import { Crown, Gavel, Sparkles, Swords } from "lucide-react";
 import { FORMATIONS } from "@/lib/formations";
 import { filterOptions, filteredFootballers } from "@/lib/football";
 import type { Room, Settings } from "@/lib/types";
@@ -53,9 +53,12 @@ export function Setup({
             <b><Swords size={15} style={{ verticalAlign: -2 }} /> Snake draft</b>
             <span className="small muted">Take turns picking from the whole pool. Once someone&apos;s taken, they&apos;re gone. Order reverses every round.</span>
           </button>
-          <button type="button" className={`mode-card ${s.mode === "budget" ? "on" : ""}`} onClick={() => set({ mode: "budget" })}>
-            <b><Wallet size={15} style={{ verticalAlign: -2 }} /> Budget draft</b>
-            <span className="small muted">Everyone gets ${s.budget}. Each round rolls a random category and a market of picks — everyone buys at once.</span>
+          <button type="button" className={`mode-card ${s.mode === "auction" ? "on" : ""}`} onClick={() => set({ mode: "auction" })}>
+            <b><Gavel size={15} style={{ verticalAlign: -2 }} /> Live auction</b>
+            <span className="small muted">
+              Everyone gets ${s.budget}. One {s.topic === "football" ? "player" : "pick"} at a time goes up, bidding starts at $0, highest bid wins.
+              {s.topic === "football" && " Goes GK → defenders → midfielders → attackers."}
+            </span>
           </button>
         </div>
       </div>
@@ -64,19 +67,14 @@ export function Setup({
         <>
           <div className="setup-section">
             <div className="row" style={{ marginBottom: 8, justifyContent: "space-between" }}>
-              <div className="label">
-                {s.mode === "budget" ? "Categories to roll from" : "Player pool"}
-              </div>
-              {s.mode === "snake" ? (
-                <span className={`badge ${poolSize < room.members.length * 13 ? "hot" : "lime"}`}>{poolSize} players</span>
-              ) : (
-                <span className="badge violet"><Shuffle size={11} /> {nFilters || s.filters.legendsOnly ? `${nFilters + (s.filters.legendsOnly ? 1 : 0)} picked` : "everything"}</span>
-              )}
+              <div className="label">Player pool</div>
+              <span className={`badge ${poolSize < room.members.length * 13 ? "hot" : "lime"}`}>
+                {poolSize} players{nFilters || s.filters.legendsOnly ? "" : " · all-time"}
+              </span>
             </div>
             <p className="tiny dim" style={{ margin: "0 0 10px" }}>
-              {s.mode === "snake"
-                ? "Nothing selected = all-time, anyone. Within a group it's OR, across groups it's AND (e.g. 2000s + Premier League)."
-                : "Each round rolls one of these at random. Select nothing and it rolls from every era, league, big club and nation."}
+              Nothing selected = all-time, anyone. Within a group it&apos;s OR, across groups it&apos;s AND (e.g. 2000s + Premier League).
+              {s.mode === "auction" && " Auction lots are drawn from this pool."}
             </p>
             <div className="col" style={{ gap: 12 }}>
               <div className="wrap-row">
@@ -130,21 +128,6 @@ export function Setup({
             </div>
           </div>
 
-          <div className="setup-section">
-            <div className="label" style={{ marginBottom: 8 }}>Formation</div>
-            <div className="formation-grid">
-              {Object.entries(FORMATIONS).map(([name, slots]) => (
-                <button type="button" key={name} className={`formation-btn ${s.formation === name ? "on" : ""}`} onClick={() => set({ formation: name })}>
-                  <div className="mini-pitch">
-                    {slots.map((sl, i) => (
-                      <i key={i} style={{ left: `${sl.x}%`, top: `${sl.y}%` }} />
-                    ))}
-                  </div>
-                  {name}
-                </button>
-              ))}
-            </div>
-          </div>
         </>
       ) : (
         <div className="setup-section">
@@ -186,7 +169,7 @@ export function Setup({
 
       <div className="setup-section">
         <div className="col" style={{ gap: 12 }}>
-          {s.mode === "budget" && (
+          {s.mode === "auction" && (
             <>
               <div className="row" style={{ flexWrap: "wrap" }}>
                 <div className="label grow">Budget</div>
@@ -199,17 +182,22 @@ export function Setup({
                 </div>
               </div>
               <div className="row" style={{ flexWrap: "wrap" }}>
-                <div className="label grow">Market size</div>
+                <div className="label grow">Bid clock</div>
                 <div className="seg">
-                  {[5, 8, 10, 12].map((n) => (
-                    <button type="button" key={n} className={s.marketSize === n ? "on" : ""} onClick={() => set({ marketSize: n })}>
-                      {n}
+                  {[8, 12, 15, 20, 30].map((n) => (
+                    <button type="button" key={n} className={s.bidTimer === n ? "on" : ""} onClick={() => set({ bidTimer: n })}>
+                      {n}s
                     </button>
                   ))}
                 </div>
               </div>
+              <p className="tiny dim" style={{ margin: 0 }}>
+                Each lot closes when the clock runs out or everyone else passes; a new bid tops the clock back up. If a few lots in a
+                row go unsold, everyone&apos;s empty slots in that section are filled with leftover players, so every team ends up complete.
+              </p>
             </>
           )}
+          {s.mode === "snake" && (
           <div className="row" style={{ flexWrap: "wrap" }}>
             <div className="label grow">Pick timer</div>
             <div className="seg">
@@ -220,8 +208,27 @@ export function Setup({
               ))}
             </div>
           </div>
+          )}
         </div>
       </div>
     </fieldset>
+  );
+}
+
+/** Every player picks their own formation in the lobby (football only). */
+export function FormationPicker({ value, onPick }: { value: string; onPick: (f: string) => void }) {
+  return (
+    <div className="formation-grid">
+      {Object.entries(FORMATIONS).map(([name, slots]) => (
+        <button type="button" key={name} className={`formation-btn ${value === name ? "on" : ""}`} onClick={() => onPick(name)}>
+          <div className="mini-pitch">
+            {slots.map((sl, i) => (
+              <i key={i} style={{ left: `${sl.x}%`, top: `${sl.y}%` }} />
+            ))}
+          </div>
+          {name}
+        </button>
+      ))}
+    </div>
   );
 }

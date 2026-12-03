@@ -84,6 +84,32 @@ export function fitsRole(positions: string[] | undefined, role: string) {
   return positionFit(positions, role) >= 0.88;
 }
 
+// ---------------------------------------------------------------- auction positions
+// Simplified so the auction stays playable: wing-backs = full-backs, wide mids =
+// wingers (and live in the attacker section), CF = ST.
+const SIMPLE: Record<string, string> = { LWB: "LB", RWB: "RB", LM: "LW", RM: "RW", CF: "ST" };
+export const simplePos = (p: string) => SIMPLE[p] ?? p;
+
+export const SECTIONS = [
+  { key: "GK", label: "Goalkeepers", roles: ["GK"] },
+  { key: "DEF", label: "Defenders", roles: ["CB", "LB", "RB"] },
+  { key: "MID", label: "Midfielders", roles: ["CDM", "CM", "CAM"] },
+  { key: "ATT", label: "Attackers", roles: ["ST", "LW", "RW"] },
+] as const;
+
+/** Which auction section a formation slot (or a player position) belongs to. */
+export function sectionOf(role: string) {
+  const r = simplePos(role);
+  return SECTIONS.find((s) => (s.roles as readonly string[]).includes(r))?.key ?? "ATT";
+}
+
+/** Strict auction fit: the player lists this slot's (simplified) position. */
+export function canPlay(positions: string[] | undefined, role: string) {
+  if (!positions?.length) return true;
+  const r = simplePos(role);
+  return positions.some((p) => simplePos(p) === r);
+}
+
 /** Simple vertical layout for custom (non-football) topics. */
 export function customSlots(labels: string[]): Slot[] {
   const n = labels.length;

@@ -3,10 +3,10 @@
 Online party draft games for you and your friends. Pick a username, create a room, send the 4-letter code, and draft.
 
 **Draft game**
-- **Football**: ~500 real players tagged by era (1950s–2020s), club, league, nation and *Legend*. Filter any combo (e.g. "2000s + Premier League", "Barcelona", "Legends only", or nothing for all-time). Choose from 8 formations.
+- **Football**: ~500 real players tagged by era (1950s–2020s), club, league, nation and *Legend*. Filter any combo (e.g. "2000s + Premier League", "Barcelona", "Legends only", or nothing for all-time). Every player picks their own formation (8 to choose from).
 - **Any topic (AI)**: type "fast food items", "rappers", "video games"… and Claude builds the slots and the pool with ratings and prices.
 - **Snake draft**: take turns picking from the whole pool. Once a pick is taken it's gone.
-- **Budget draft**: everyone gets $50 (adjustable). Each round rolls a random category plus a market of picks for one slot, and everyone buys at the same time.
+- **Live auction**: everyone gets $50 (adjustable). One player at a time goes up, bidding opens at $0 and the highest bid wins. Football goes GK → defenders (CB, LB, RB) → midfielders (CDM, CM, CAM) → attackers (ST, LW, RW). LB/LWB, RB/RWB, LM/LW and RM/RW count as the same position. Only correctly positioned players come up, and if three lots in a row go unsold the rest of that section is auto-filled from the weaker leftovers, so every team finishes complete.
 - **AI judges**: three judges score every team independently (Tactician / Scout / Pundit), then a Head Judge cross-checks them, settles disagreements and gives final ratings, MVPs and roasts. Without an API key, a built-in calculator does the scoring instead.
 - Room chat, pick timers, host autopick/kick, a win leaderboard.
 
@@ -41,7 +41,7 @@ To test multiplayer locally, open a second browser (or a private window) and pic
 ## How it works
 
 - `src/lib/data/` holds the football database, one line per player: `Name|Positions|Rating|Nation|Club 1999-2007;…|L`. Add players by adding lines.
-- `src/lib/engine.ts` holds all game rules on the server: snake order, budget markets, timers and validation.
+- `src/lib/engine.ts` holds all game rules on the server: snake order, auction lots and bidding, timers and validation.
 - `src/lib/ai.ts` holds pool generation and the judging panel (Claude `claude-opus-5-5` with structured outputs and server-side refusal fallback).
 - Rooms are one JSON row with optimistic version locking. Browsers get live updates through Supabase Realtime, with polling as a fallback.
 - Usernames have no password: a random token is stored in the browser and its hash on the server.

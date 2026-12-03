@@ -28,21 +28,24 @@ export interface Member {
   color: string;
   joinedAt: number;
   lastSeen: number;
+  /** Football: this player's own formation (defaults to 4-3-3). */
+  formation?: string;
 }
 
 export type Phase = "lobby" | "generating" | "drafting" | "judging" | "results";
-export type Mode = "snake" | "budget";
+export type Mode = "snake" | "auction";
 
 export interface Settings {
   topic: "football" | "custom";
   customTopic: string;
   mode: Mode;
-  formation: string;
   customSlots: number;
   filters: FootballFilters;
   budget: number;
+  /** Snake: seconds per pick (0 = off). */
   pickTimer: number;
-  marketSize: number;
+  /** Auction: seconds on the clock for each lot; bids top it back up. */
+  bidTimer: number;
 }
 
 export interface Pick {
@@ -51,18 +54,42 @@ export interface Pick {
   auto?: boolean;
 }
 
+export interface Lot {
+  no: number;
+  itemId: string;
+  /** Current high bid (0 before anyone bids). */
+  bid: number;
+  leader: string | null;
+  /** Players who still need this position (the only ones who can bid). */
+  eligible: string[];
+  passed: string[];
+  endsAt: number;
+  bids: { by: string; amount: number; at: number }[];
+}
+
+export interface AuctionState {
+  /** Index into the section list (football: GK → DEF → MID → ATT; custom: one per slot label). */
+  section: number;
+  sections: { key: string; label: string }[];
+  lot: Lot | null;
+  lotNo: number;
+  /** Everything already put up for auction (sold or not). */
+  seen: string[];
+  unsoldStreak: number;
+  last: { itemId: string; by: string | null; price: number; at: number } | null;
+}
+
 export interface DraftState {
-  slots: Slot[];
+  /** Each player's own slots (formations can differ). */
+  slots: Record<string, Slot[]>;
   order: string[];
   pickNo: number;
   totalPicks: number;
   deadline: number | null;
   teams: Record<string, (Pick | null)[]>;
   budgets: Record<string, number>;
-  round: number;
-  market: { category: string; itemIds: string[] } | null;
-  locked: Record<string, string | null>;
-  feed: { by: string; itemId: string; slot: number; round: number; auto?: boolean; at: number }[];
+  auction: AuctionState | null;
+  feed: { by: string; itemId: string; slot: number; round: number; auto?: boolean; price?: number; at: number }[];
 }
 
 export interface TeamVerdict {

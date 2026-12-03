@@ -5,7 +5,7 @@ import { Copy, LogOut, Play, UserX } from "lucide-react";
 import { useRoom, useSession } from "@/lib/client";
 import type { Settings } from "@/lib/types";
 import { ProfileSetup } from "@/components/ProfileSetup";
-import { Setup } from "@/components/Setup";
+import { FormationPicker, Setup } from "@/components/Setup";
 import { Draft } from "@/components/Draft";
 import { Generating, Judging, Results } from "@/components/Results";
 import { Chat } from "@/components/Chat";
@@ -16,7 +16,7 @@ export default function RoomPage() {
   const code = raw.toUpperCase();
   const router = useRouter();
   const session = useSession();
-  const { data, error, act, now } = useRoom(code);
+  const { data, error, act, now, refresh } = useRoom(code);
   const [actionErr, setActionErr] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -33,6 +33,16 @@ export default function RoomPage() {
     joinTried.current = true;
     act("join").catch((e) => setActionErr((e as Error).message));
   }, [session, room, isMember, act]);
+
+  // Re-fetch right as a pick timer / auction lot expires so it resolves on time.
+  const deadline = room?.phase === "drafting" ? room.draft?.deadline ?? null : null;
+  useEffect(() => {
+    if (!deadline) return;
+    const wait = Math.max(0, deadline - now()) + 250;
+    const id = setTimeout(() => refresh(), wait);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deadline, refresh]);
 
   const run = async (a: string, extra?: Record<string, unknown>) => {
     setActionErr(null);
@@ -111,8 +121,7 @@ export default function RoomPage() {
         <span className="badge violet">
           {sr.settings.topic === "football" ? "⚽ Football" : `✨ ${sr.poolMeta?.title || sr.settings.customTopic || "Custom topic"}`}
         </span>
-        <span className="badge">{sr.settings.mode === "snake" ? "Snake draft" : `Budget $${sr.settings.budget}`}</span>
-        {sr.settings.topic === "football" && <span className="badge">{sr.settings.formation}</span>}
+        <span className="badge">{sr.settings.mode === "snake" ? "Snake draft" : `Auction · $${sr.settings.budget}`}</span>
         <div className="grow" />
         {data?.store === "memory" && <span className="tiny dim" title="Rooms live in server memory — fine locally, use Supabase online">local mode</span>}
         {isMember && (sr.phase === "lobby" || sr.phase === "results") && (
@@ -153,6 +162,16 @@ export default function RoomPage() {
               <Setup room={sr} isHost={isHost} onChange={changeSettings} ai={!!data?.ai} />
             </div>
           )}
+          {sr.phase === "lobby" && isMember && sr.settings.topic === "football" && (
+            <div className="card" style={{ marginTop: 14 }}>
+              <h2 style={{ fontSize: 20, marginBottom: 2 }}>Your formation</h2>
+              <div className="small muted" style={{ marginBottom: 12 }}>Everyone picks their own. Locks when the draft starts.</div>
+              <FormationPicker
+                value={sr.members.find((m) => m.id === me)?.formation ?? "4-3-3"}
+                onPick={(f) => run("formation", { formation: f })}
+              />
+            </div>
+          )}
           {sr.phase === "generating" && <Generating room={sr} />}
           {sr.phase === "drafting" && sr.draft && <Draft room={sr} me={me} act={run} now={now} isHost={isHost} />}
           {sr.phase === "judging" && (
@@ -180,6 +199,7 @@ export default function RoomPage() {
                   {m.name}
                   {m.id === me && <span className="dim"> (you)</span>}
                 </span>
+                {sr.settings.topic === "football" && <span className="tiny dim">{m.formation ?? "4-3-3"}</span>}
                 {isHost && m.id !== me && (sr.phase === "lobby" || sr.phase === "results") && (
                   <button className="btn sm ghost" title="Kick" onClick={() => run("kick", { targetId: m.id })}>
                     <UserX size={14} />

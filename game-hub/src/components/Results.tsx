@@ -82,7 +82,7 @@ export function Results({ room, me, isHost, act }: { room: Room; me: string; isH
               <div className="row" style={{ alignItems: "flex-end", marginBottom: 12 }}>
                 <div className="big-score">{v.overall.toFixed(1)}</div>
                 <div className="small dim" style={{ paddingBottom: 6 }}>/ 100</div>
-                {room.settings.mode === "budget" && (
+                {room.settings.mode === "auction" && (
                   <span className="badge" style={{ marginLeft: "auto" }}>spent ${room.settings.budget - (d.budgets[v.playerId] ?? 0)}</span>
                 )}
               </div>
@@ -115,7 +115,7 @@ export function Results({ room, me, isHost, act }: { room: Room; me: string; isH
               <details>
                 <summary className="small muted" style={{ cursor: "pointer" }}>Line-up</summary>
                 <div className="lineup" style={{ marginTop: 8 }}>
-                  {d.slots.map((s, k) => {
+                  {(d.slots[v.playerId] ?? []).map((s, k) => {
                     const p = d.teams[v.playerId]?.[k];
                     const it = p ? getItem(room, p.itemId) : null;
                     return (

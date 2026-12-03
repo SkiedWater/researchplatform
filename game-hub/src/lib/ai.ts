@@ -113,7 +113,7 @@ function describeTeams(room: Room) {
   return d.order
     .map((pid) => {
       const m = room.members.find((x) => x.id === pid);
-      const lines = d.slots.map((slot, i) => {
+      const lines = d.slots[pid].map((slot, i) => {
         const p = d.teams[pid][i];
         const it = p ? getItem(room, p.itemId) : null;
         if (!it) return `  - ${slot.label}: (empty)`;
@@ -130,8 +130,9 @@ function describeTeams(room: Room) {
         return `  - ${slot.label}: ${it.name} (id ${it.id}, rating ${it.rating}, cost $${it.price})${pos}${extra}`;
       });
       const spent =
-        room.settings.mode === "budget" ? ` — spent $${room.settings.budget - d.budgets[pid]} of $${room.settings.budget}` : "";
-      return `TEAM of ${m?.name ?? "?"} (playerId: ${pid})${spent}\n${lines.join("\n")}`;
+        room.settings.mode === "auction" ? ` — spent $${room.settings.budget - d.budgets[pid]} of $${room.settings.budget} at auction` : "";
+      const shape = football ? `, formation ${m?.formation ?? "4-3-3"}` : "";
+      return `TEAM of ${m?.name ?? "?"} (playerId: ${pid}${shape})${spent}\n${lines.join("\n")}`;
     })
     .join("\n\n");
 }
@@ -149,9 +150,9 @@ function context(room: Room) {
     ]
       .filter(Boolean)
       .join("; ");
-    return `Football draft, formation ${s.formation}, ${s.mode === "budget" ? `budget mode ($${s.budget} each, random category per round)` : "snake draft"}. Pool: ${scope || "all-time, anyone"}. Judge every player at their peak.`;
+    return `Football draft, each manager chose their own formation, ${s.mode === "auction" ? `live auction ($${s.budget} each; players were auctioned position by position and some slots were auto-filled with leftovers when nobody bid)` : "snake draft"}. Pool: ${scope || "all-time, anyone"}. Judge every player at their peak. Do not reward or punish money spent — judge the XI.`;
   }
-  return `Custom draft on the theme "${s.customTopic}" (${room.poolMeta?.title ?? ""}), slots: ${room.poolMeta?.slotLabels.join(", ")}. ${s.mode === "budget" ? `Budget mode, $${s.budget} each.` : "Snake draft."}`;
+  return `Custom draft on the theme "${s.customTopic}" (${room.poolMeta?.title ?? ""}), slots: ${room.poolMeta?.slotLabels.join(", ")}. ${s.mode === "auction" ? `Live auction, $${s.budget} each.` : "Snake draft."}`;
 }
 
 const LENSES = {
@@ -253,7 +254,7 @@ Deliver:
 function offlineVerdict(room: Room, pid: string): TeamVerdict {
   const d = room.draft!;
   const m = room.members.find((x) => x.id === pid);
-  const picks = d.slots.map((slot, i) => {
+  const picks = d.slots[pid].map((slot, i) => {
     const p = d.teams[pid][i];
     const it = p ? getItem(room, p.itemId) : null;
     return { slot, it, fit: it ? slotFit(it, slot, room.settings.topic) : 0 };

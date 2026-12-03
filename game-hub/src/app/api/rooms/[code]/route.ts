@@ -2,8 +2,9 @@ import { after } from "next/server";
 import { HttpError, errorResponse, requirePlayer } from "@/lib/auth";
 import { aiAvailable } from "@/lib/ai";
 import {
+  auctionBid,
+  auctionPass,
   beginDraft,
-  budgetLock,
   chat,
   forceAdvance,
   join,
@@ -11,6 +12,7 @@ import {
   mutateRoom,
   resetToLobby,
   sanitizeSettings,
+  setFormation,
   snakePick,
   tick,
   validateFootballPool,
@@ -116,13 +118,22 @@ export async function POST(req: Request, ctx: RouteContext<"/api/rooms/[code]">)
           snakePick(r, me.id, String(body.itemId), Number(body.slot));
           if (isJudging(r)) job.next = "judge";
           return;
-        case "lock":
+        case "bid":
+        case "pass":
           isMember(r);
+          // A late click after the lot/draft closed: apply the timer, otherwise change nothing.
+          if (r.phase !== "drafting") return false;
           tick(r);
-          if (r.phase !== "drafting") return;
-          budgetLock(r, me.id, body.itemId === null ? null : String(body.itemId));
+          if (r.phase !== "drafting") {
+            job.next = "judge";
+            return;
+          }
+          if (action === "bid") auctionBid(r, me.id, Number(body.amount), body.lotNo);
+          else auctionPass(r, me.id, body.lotNo);
           if (isJudging(r)) job.next = "judge";
           return;
+        case "formation":
+          return setFormation(r, me.id, String(body.formation));
         case "skip":
           isHost(r);
           forceAdvance(r);

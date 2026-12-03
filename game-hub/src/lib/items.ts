@@ -1,6 +1,6 @@
 // Shared (client + server) helpers for resolving item ids and computing team stats.
 import { FOOTBALLER_BY_ID, footballerToItem } from "./football";
-import { positionFit } from "./formations";
+import { SECTIONS, canPlay, positionFit, sectionOf } from "./formations";
 import type { Item, Room, Slot } from "./types";
 
 const fbCache = new Map<string, Item>();
@@ -40,9 +40,28 @@ export function teamStats(room: Room, playerId: string) {
     if (!it) return;
     filled++;
     spent += it.price;
-    sum += it.rating * slotFit(it, draft.slots[i], room.settings.topic);
+    sum += it.rating * slotFit(it, draft.slots[playerId][i], room.settings.topic);
   });
   return { avg: filled ? sum / filled : 0, filled, spent, chem: 0 };
+}
+
+// ---------------------------------------------------------------- auction helpers
+type RoomLike = Pick<Room, "settings" | "poolMeta">;
+
+/** Auction sections in order. Football: GK → DEF → MID → ATT. Custom: one per slot label. */
+export function auctionSections(room: RoomLike) {
+  if (room.settings.topic === "football") return SECTIONS.map((s) => ({ key: s.key as string, label: s.label as string }));
+  return [...new Set(room.poolMeta?.slotLabels ?? [])].map((l) => ({ key: l.toLowerCase(), label: l }));
+}
+
+export function slotSection(room: RoomLike, slot: Slot) {
+  return room.settings.topic === "football" ? sectionOf(slot.role) : slot.label.toLowerCase();
+}
+
+/** Strict fit used by the auction: only correctly positioned picks. */
+export function fitsSlot(room: RoomLike, item: Item, slot: Slot) {
+  if (room.settings.topic === "football") return canPlay(item.positions, slot.role);
+  return !item.slotHint || item.slotHint.toLowerCase() === slot.label.toLowerCase();
 }
 
 export const SNAKE_TURN = (order: string[], pickNo: number) => {

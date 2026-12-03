@@ -8,7 +8,7 @@ import { ProfileSetup } from "@/components/ProfileSetup";
 import { Avatar, TopBar } from "@/components/ui";
 
 const GAMES = [
-  { glyph: "🧠", name: "Draft Night", live: true, text: "Draft dream XIs from 500+ real footballers — or AI-generate a pool for any topic. Snake draft or $50 budget mode. AI judges crown the winner." },
+  { glyph: "🧠", name: "Draft Night", live: true, text: "Draft dream XIs from 500+ real footballers — or AI-generate a pool for any topic. Snake draft or live auction. AI judges crown the winner." },
   { glyph: "🎨", name: "Sketchy", text: "Draw it, guess it, roast it." },
   { glyph: "⚡", name: "Trivia Race", text: "Fastest correct answer wins." },
   { glyph: "🕵️", name: "Imposter", text: "One of you doesn't know the word." },
