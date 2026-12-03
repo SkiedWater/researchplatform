@@ -1,8 +1,10 @@
 import type { NextConfig } from "next";
 
-// Deployed on Vercel with Root Directory = game-hub and
-// "Include files outside the root directory" turned OFF, so the parent
-// research-platform app (its lockfile, src/proxy.ts) never enters the build.
+// game-hub lives inside another Next.js repo (the research platform at the repo
+// root). Production builds use webpack (`next build --webpack` in package.json):
+// Turbopack infers the repo root as the workspace from the parent lockfile and
+// compiles the parent's src/proxy.ts into this app, and pinning turbopack.root
+// breaks Vercel's builder, which looks for "game-hub/.next" relative to the repo.
 const nextConfig: NextConfig = {};
 
 export default nextConfig;
