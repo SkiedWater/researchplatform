@@ -1,13 +1,8 @@
 import type { NextConfig } from "next";
 
-// This app lives inside another Next.js repo (the research platform at the repo root).
-// Pin the project root to this folder so the build never picks up the parent's
-// lockfile, src/proxy.ts or node_modules.
-const root = typeof __dirname !== "undefined" ? __dirname : process.cwd();
-
-const nextConfig: NextConfig = {
-  turbopack: { root },
-  outputFileTracingRoot: root,
-};
+// Deployed on Vercel with Root Directory = game-hub and
+// "Include files outside the root directory" turned OFF, so the parent
+// research-platform app (its lockfile, src/proxy.ts) never enters the build.
+const nextConfig: NextConfig = {};
 
 export default nextConfig;
