@@ -1,23 +1,24 @@
 // Shared (client + server) helpers for resolving item ids and computing team stats.
-import { FOOTBALLER_BY_ID, footballerToItem } from "./football";
+import { FOOTBALLER_BY_ID, footballerToItem, ratingMode, type RatingMode } from "./football";
 import { SECTIONS, canPlay, positionFit, sectionOf } from "./formations";
 import type { Item, Room, Slot } from "./types";
 
 const fbCache = new Map<string, Item>();
 
-export function footballItem(id: string): Item | null {
-  let it = fbCache.get(id);
+export function footballItem(id: string, mode: RatingMode = "peak"): Item | null {
+  const key = `${mode}|${id}`;
+  let it = fbCache.get(key);
   if (!it) {
     const f = FOOTBALLER_BY_ID.get(id);
     if (!f) return null;
-    it = footballerToItem(f);
-    fbCache.set(id, it);
+    it = footballerToItem(f, mode);
+    fbCache.set(key, it);
   }
   return it;
 }
 
 export function getItem(room: Pick<Room, "settings" | "pool">, id: string): Item | null {
-  if (room.settings.topic === "football") return footballItem(id);
+  if (room.settings.topic === "football") return footballItem(id, ratingMode(room.settings.filters));
   return room.pool.find((p) => p.id === id) ?? null;
 }
 

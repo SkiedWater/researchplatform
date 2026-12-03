@@ -143,14 +143,19 @@ function context(room: Room) {
     const f = s.filters;
     const scope = [
       f.legendsOnly && "legends only",
-      f.eras.length && `eras: ${f.eras.join(", ")}`,
       f.leagues.length && `leagues: ${f.leagues.join(", ")}`,
       f.clubs.length && `clubs: ${f.clubs.join(", ")}`,
       f.nations.length && `nations: ${f.nations.join(", ")}`,
     ]
       .filter(Boolean)
       .join("; ");
-    return `Football draft, each manager chose their own formation, ${s.mode === "auction" ? `live auction ($${s.budget} each; players were auctioned position by position and some slots were auto-filled with leftovers when nobody bid)` : "snake draft"}. Pool: ${scope || "all-time, anyone"}. Judge every player at their peak. Do not reward or punish money spent — judge the XI.`;
+    const lens =
+      f.scope === "current"
+        ? "CURRENT mode: judge every player ONLY on their 2020–2026 level (e.g. Messi = PSG/Inter Miami Messi, Ronaldo = Juventus/Al Nassr Ronaldo), never their earlier prime. The listed ratings are already their 2020s level."
+        : f.scope === "era"
+          ? `ERA mode (${f.eras.join(", ")}): judge every player as they were during those decades, not their whole career.`
+          : "ALL-TIME mode: judge every player at their absolute prime.";
+    return `Football draft, each manager chose their own formation, ${s.mode === "auction" ? `turn-based live auction ($${s.budget} each; players were auctioned position by position)` : "snake draft"}. Pool: ${scope || "anyone"}. ${lens} Do not reward or punish money spent — judge the XI.`;
   }
   return `Custom draft on the theme "${s.customTopic}" (${room.poolMeta?.title ?? ""}), slots: ${room.poolMeta?.slotLabels.join(", ")}. ${s.mode === "auction" ? `Live auction, $${s.budget} each.` : "Snake draft."}`;
 }

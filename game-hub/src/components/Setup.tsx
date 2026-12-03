@@ -28,7 +28,6 @@ export function Setup({
     setF({ [key]: cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v] });
   };
   const poolSize = useMemo(() => filteredFootballers(s.filters).length, [s.filters]);
-  const nFilters = s.filters.eras.length + s.filters.leagues.length + s.filters.clubs.length + s.filters.nations.length;
   const clubs = OPTS.clubs.filter(([c]) => !clubQuery || c.toLowerCase().includes(clubQuery.toLowerCase()));
   const dis = !isHost;
 
@@ -56,7 +55,7 @@ export function Setup({
           <button type="button" className={`mode-card ${s.mode === "auction" ? "on" : ""}`} onClick={() => set({ mode: "auction" })}>
             <b><Gavel size={15} style={{ verticalAlign: -2 }} /> Live auction</b>
             <span className="small muted">
-              Everyone gets ${s.budget}. One {s.topic === "football" ? "player" : "pick"} at a time goes up, bidding starts at $0, highest bid wins.
+              Everyone gets ${s.budget}. Take turns opening the bidding on one {s.topic === "football" ? "player" : "pick"} at a time (from $0), or use one of 3 skips. Highest bid wins.
               {s.topic === "football" && " Goes GK → defenders → midfielders → attackers."}
             </span>
           </button>
@@ -66,14 +65,35 @@ export function Setup({
       {s.topic === "football" ? (
         <>
           <div className="setup-section">
+            <div className="label" style={{ marginBottom: 8 }}>Ratings</div>
+            <div className="seg" style={{ marginBottom: 8 }}>
+              {(
+                [
+                  ["alltime", "🏆 All-time"],
+                  ["era", "📼 Era"],
+                  ["current", "⚡ Current"],
+                ] as const
+              ).map(([v, label]) => (
+                <button type="button" key={v} className={s.filters.scope === v ? "on" : ""} onClick={() => setF({ scope: v })}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            <p className="tiny dim" style={{ margin: "0 0 16px" }}>
+              {s.filters.scope === "current"
+                ? "Anyone who played 2020–2026, rated on their 2020s level — so Messi is Inter Miami Messi, not Barça Messi."
+                : s.filters.scope === "era"
+                  ? "Pick the decades below. Only players from those eras, judged on how they were back then."
+                  : "Everyone ever, each at their prime."}
+            </p>
             <div className="row" style={{ marginBottom: 8, justifyContent: "space-between" }}>
               <div className="label">Player pool</div>
               <span className={`badge ${poolSize < room.members.length * 13 ? "hot" : "lime"}`}>
-                {poolSize} players{nFilters || s.filters.legendsOnly ? "" : " · all-time"}
+                {poolSize} players
               </span>
             </div>
             <p className="tiny dim" style={{ margin: "0 0 10px" }}>
-              Nothing selected = all-time, anyone. Within a group it&apos;s OR, across groups it&apos;s AND (e.g. 2000s + Premier League).
+              Optional filters. Within a group it&apos;s OR, across groups it&apos;s AND (e.g. Premier League + England).
               {s.mode === "auction" && " Auction lots are drawn from this pool."}
             </p>
             <div className="col" style={{ gap: 12 }}>
@@ -82,8 +102,9 @@ export function Setup({
                   <Crown size={13} /> Legends only
                 </button>
               </div>
+              {s.filters.scope === "era" && (
               <div>
-                <div className="tiny dim" style={{ marginBottom: 5 }}>Era</div>
+                <div className="tiny dim" style={{ marginBottom: 5 }}>Era{!s.filters.eras.length && <span style={{ color: "var(--hot)" }}> — pick at least one</span>}</div>
                 <div className="wrap-row">
                   {OPTS.eras.map(([v, n]) => (
                     <button type="button" key={v} className={`chip ${s.filters.eras.includes(v) ? "on" : ""}`} onClick={() => toggle("eras", v)}>
@@ -92,6 +113,7 @@ export function Setup({
                   ))}
                 </div>
               </div>
+              )}
               <div>
                 <div className="tiny dim" style={{ marginBottom: 5 }}>League</div>
                 <div className="wrap-row">

@@ -4,6 +4,7 @@ import { aiAvailable } from "@/lib/ai";
 import {
   auctionBid,
   auctionPass,
+  auctionSkip,
   beginDraft,
   chat,
   forceAdvance,
@@ -120,6 +121,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/rooms/[code]">)
           return;
         case "bid":
         case "pass":
+        case "skipLot":
           isMember(r);
           // A late click after the lot/draft closed: apply the timer, otherwise change nothing.
           if (r.phase !== "drafting") return false;
@@ -129,7 +131,8 @@ export async function POST(req: Request, ctx: RouteContext<"/api/rooms/[code]">)
             return;
           }
           if (action === "bid") auctionBid(r, me.id, Number(body.amount), body.lotNo);
-          else auctionPass(r, me.id, body.lotNo);
+          else if (action === "pass") auctionPass(r, me.id, body.lotNo);
+          else auctionSkip(r, me.id, body.lotNo);
           if (isJudging(r)) job.next = "judge";
           return;
         case "formation":

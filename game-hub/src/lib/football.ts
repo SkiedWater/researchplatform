@@ -4,6 +4,8 @@ import { SPAIN } from "./data/players-spain";
 import { ITALY } from "./data/players-italy";
 import { GERMANY } from "./data/players-germany";
 import { WORLD } from "./data/players-world";
+import { MODERN } from "./data/players-modern";
+import { NOW_RATINGS } from "./data/current-ratings";
 import type { Item } from "./types";
 
 export interface Footballer {
@@ -17,6 +19,8 @@ export interface Footballer {
   leagues: string[];
   eras: string[];
   legend: boolean;
+  /** 2020–2026 level for anyone who played in 2020+, otherwise null. */
+  current: number | null;
 }
 
 const MAX_YEAR = 2026;
@@ -34,10 +38,17 @@ function decade(y: number) {
   return `${Math.floor(y / 10) * 10}s`;
 }
 
+const NOW = new Map(
+  NOW_RATINGS.split("\n")
+    .map((l) => l.trim().split("|"))
+    .filter((p) => p.length === 2)
+    .map(([n, r]) => [slug(n), +r] as const),
+);
+
 function parse(): Footballer[] {
   const seen = new Set<string>();
   const out: Footballer[] = [];
-  for (const block of [ENGLAND, SPAIN, ITALY, GERMANY, WORLD]) {
+  for (const block of [ENGLAND, SPAIN, ITALY, GERMANY, WORLD, MODERN]) {
     for (const raw of block.split("\n")) {
       const line = raw.trim();
       if (!line) continue;
@@ -74,6 +85,7 @@ function parse(): Footballer[] {
         leagues: [...new Set(career.map((c) => leagueOf(c.club)))],
         eras: [...eras].sort(),
         legend: flag?.trim() === "L" || +rating >= 93,
+        current: career.some((c) => c.to >= 2020) ? Math.min(+rating, NOW.get(id) ?? +rating) : null,
       });
     }
   }
@@ -96,7 +108,16 @@ export function priceFor(rating: number) {
   return 1;
 }
 
-export function footballerToItem(f: Footballer): Item {
+/** Which rating a pool uses: peak (all-time / older eras) or the 2020s level. */
+export type RatingMode = "peak" | "current";
+export function ratingMode(flt: FootballFilters): RatingMode {
+  if (flt.scope === "current") return "current";
+  if (flt.scope === "era" && flt.eras.length && flt.eras.every((e) => e === "2020s")) return "current";
+  return "peak";
+}
+
+export function footballerToItem(f: Footballer, mode: RatingMode = "peak"): Item {
+  const rating = mode === "current" && f.current !== null ? f.current : f.rating;
   const nat = NATIONS[f.nation];
   const mainClubs = [...f.career]
     .sort((a, b) => b.to - b.from - (a.to - a.from))
@@ -119,8 +140,8 @@ export function footballerToItem(f: Footballer): Item {
       ...(f.legend ? ["Legend"] : []),
     ],
     positions: f.positions,
-    rating: f.rating,
-    price: priceFor(f.rating),
+    rating,
+    price: priceFor(rating),
   };
 }
 
@@ -142,7 +163,11 @@ export function filterOptions() {
   };
 }
 
+export type PoolScope = "alltime" | "era" | "current";
+
 export interface FootballFilters {
+  /** alltime = everyone at their prime; era = chosen decades only; current = 2020–2026 players at their 2020s level. */
+  scope: PoolScope;
   eras: string[];
   leagues: string[];
   clubs: string[];
@@ -153,7 +178,8 @@ export interface FootballFilters {
 /** Union within a filter type, intersection across types. */
 export function matchFilters(f: Footballer, flt: FootballFilters) {
   if (flt.legendsOnly && !f.legend) return false;
-  if (flt.eras.length && !f.eras.some((e) => flt.eras.includes(e))) return false;
+  if (flt.scope === "current" && f.current === null) return false;
+  if (flt.scope === "era" && flt.eras.length && !f.eras.some((e) => flt.eras.includes(e))) return false;
   if (flt.leagues.length && !f.leagues.some((l) => flt.leagues.includes(l))) return false;
   if (flt.clubs.length && !f.clubs.some((c) => flt.clubs.includes(c))) return false;
   if (flt.nations.length && !flt.nations.includes(f.nation)) return false;

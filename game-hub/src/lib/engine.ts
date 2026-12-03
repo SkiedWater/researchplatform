@@ -14,14 +14,14 @@ export const DEFAULT_SETTINGS: Settings = {
   customTopic: "",
   mode: "snake",
   customSlots: 6,
-  filters: { eras: [], leagues: [], clubs: [], nations: [], legendsOnly: false },
+  filters: { scope: "alltime", eras: [], leagues: [], clubs: [], nations: [], legendsOnly: false },
   budget: 50,
   pickTimer: 60,
   bidTimer: 12,
 };
 
-/** Unsold lots in a row before the rest of a section is filled automatically. */
-const UNSOLD_LIMIT = 3;
+/** Rerolls each player gets for the auction lots they open. */
+export const AUCTION_SKIPS = 3;
 /** A bid tops the lot clock back up to at least this many seconds. */
 const BID_EXTEND = 7;
 
@@ -99,6 +99,7 @@ export function sanitizeSettings(input: Partial<Settings>, cur: Settings): Setti
     mode: s.mode === "auction" ? "auction" : "snake",
     customSlots: Math.min(11, Math.max(3, Math.round(Number(s.customSlots) || 6))),
     filters: {
+      scope: s.filters?.scope === "era" || s.filters?.scope === "current" ? s.filters.scope : "alltime",
       eras: strArr(s.filters?.eras),
       leagues: strArr(s.filters?.leagues),
       clubs: strArr(s.filters?.clubs),
@@ -130,6 +131,8 @@ function slotsFor(room: Room, playerId: string): Slot[] {
 /** Checks the pool is big enough; throws a friendly error if not. */
 export function validateFootballPool(room: Room) {
   const { settings, members } = room;
+  if (settings.filters.scope === "era" && !settings.filters.eras.length)
+    throw new HttpError(400, "Era mode: pick at least one era.");
   const pool = filteredFootballers(settings.filters);
   const slots = members.flatMap((m) => FORMATIONS[formationOf(m)]);
   const need = slots.length + members.length * 2;
@@ -173,10 +176,11 @@ export function beginDraft(room: Room) {
       lot: null,
       lotNo: 0,
       seen: [],
-      unsoldStreak: 0,
+      turn: 0,
+      skips: Object.fromEntries(order.map((id) => [id, AUCTION_SKIPS])),
       last: null,
     };
-    sys(room, `Auction started — $${room.settings.budget} each, bidding opens at $0`);
+    sys(room, `Auction started — $${room.settings.budget} each. Take turns opening the bidding; ${AUCTION_SKIPS} skips each`);
     nextLot(room);
   } else {
     setDeadline(room);
@@ -288,105 +292,123 @@ function randomOf<T>(a: T[]) {
   return a[Math.floor(Math.random() * a.length)];
 }
 
-/** Puts the next player up for auction, moving through sections; finishes the draft when every team is full. */
+/** Next player in turn order who still has an open slot in this section; advances the pointer. */
+function nextOpener(room: Room, section: string) {
+  const d = room.draft!;
+  const a = d.auction!;
+  for (let k = 0; k < d.order.length; k++) {
+    const pid = d.order[(a.turn + k) % d.order.length];
+    if (openIn(room, pid, section).length) {
+      a.turn = (a.turn + k + 1) % d.order.length;
+      return pid;
+    }
+  }
+  return null;
+}
+
+/** Players the opener could put in one of their open slots in this section, best first. */
+function candidatesFor(room: Room, opener: string, section: string) {
+  const d = room.draft!;
+  const taken = takenIds(room);
+  const seen = new Set(d.auction!.seen);
+  const open = openIn(room, opener, section).map((x) => x.sl);
+  const fits = (it: Item) => !taken.has(it.id) && open.some((sl) => fitsSlot(room, it, sl));
+  const pool = poolItems(room);
+  let c = pool.filter((it) => fits(it) && !seen.has(it.id));
+  if (!c.length) c = pool.filter(fits); // pool is thin: skipped players can come back
+  if (!c.length && room.settings.topic === "football")
+    c = FOOTBALLERS.filter((f) => room.settings.filters.scope !== "current" || f.current !== null)
+      .map((f) => getItem(room, f.id)!)
+      .filter(fits);
+  if (!c.length) c = pool.filter((it) => !taken.has(it.id));
+  return c.sort((x, y) => y.rating - x.rating);
+}
+
+/** Puts a new player up for the given opener. */
+function putUp(room: Room, opener: string, section: string) {
+  const d = room.draft!;
+  const a = d.auction!;
+  const cands = candidatesFor(room, opener, section);
+  if (!cands.length) return finishDraft(room);
+  // Favour the better half so lots are worth fighting over.
+  const item = randomOf(cands.slice(0, Math.max(1, Math.ceil(cands.length / 2))));
+  const eligible = d.order.filter((pid) => pid === opener || slotForItem(room, pid, item, section) >= 0);
+  a.seen.push(item.id);
+  a.lotNo++;
+  const endsAt = Date.now() + room.settings.bidTimer * 1000;
+  a.lot = { no: a.lotNo, itemId: item.id, opener, opened: false, bid: 0, leader: null, eligible, passed: [], endsAt, bids: [] };
+  d.deadline = endsAt;
+}
+
+/** Moves to the next turn (and section); finishes the draft when every team is full. */
 function nextLot(room: Room) {
   const d = room.draft!;
   const a = d.auction!;
   a.lot = null;
-  const pool = poolItems(room);
   while (a.section < a.sections.length) {
-    const sec = a.sections[a.section];
-    const needs = d.order.flatMap((pid) => openIn(room, pid, sec.key).map(({ sl }) => ({ pid, sl })));
-    if (!needs.length) {
+    const sec = a.sections[a.section].key;
+    const opener = nextOpener(room, sec);
+    if (!opener) {
       a.section++;
-      a.unsoldStreak = 0;
       continue;
     }
-    if (a.unsoldStreak >= UNSOLD_LIMIT) {
-      autofillSection(room, sec.key);
-      sys(room, `Nobody's buying — remaining ${sec.label.toLowerCase()} slots were filled automatically`);
-      a.section++;
-      a.unsoldStreak = 0;
-      continue;
-    }
-    const taken = takenIds(room);
-    const seen = new Set(a.seen);
-    const fresh = pool.filter((it) => !taken.has(it.id) && !seen.has(it.id));
-    // Pick a needed position (weighted by how many teams need it), then a player who plays there.
-    const need = randomOf(needs);
-    let cands = fresh.filter((it) => fitsSlot(room, it, need.sl));
-    if (!cands.length) cands = fresh.filter((it) => needs.some((n) => fitsSlot(room, it, n.sl)));
-    if (!cands.length) {
-      autofillSection(room, sec.key);
-      a.section++;
-      a.unsoldStreak = 0;
-      continue;
-    }
-    // Favour the better half so lots are worth fighting over; leftovers feed the autofill.
-    cands.sort((x, y) => y.rating - x.rating);
-    const item = randomOf(cands.slice(0, Math.max(1, Math.ceil(cands.length / 2))));
-    const eligible = d.order.filter((pid) => slotForItem(room, pid, item, sec.key) >= 0);
-    a.seen.push(item.id);
-    a.lotNo++;
-    const endsAt = Date.now() + room.settings.bidTimer * 1000;
-    a.lot = { no: a.lotNo, itemId: item.id, bid: 0, leader: null, eligible, passed: [], endsAt, bids: [] };
-    d.deadline = endsAt;
+    putUp(room, opener, sec);
     return;
   }
   finishDraft(room);
-}
-
-/** Fills every open slot of a section with the weaker leftover players who fit, at $0. */
-function autofillSection(room: Room, section: string) {
-  const d = room.draft!;
-  let pool = poolItems(room);
-  for (const pid of d.order) {
-    for (const { sl, i } of openIn(room, pid, section)) {
-      const taken = takenIds(room);
-      let fits = pool.filter((it) => !taken.has(it.id) && fitsSlot(room, it, sl));
-      if (!fits.length && room.settings.topic === "football") {
-        pool = FOOTBALLERS.map((f) => getItem(room, f.id)!);
-        fits = pool.filter((it) => !taken.has(it.id) && fitsSlot(room, it, sl));
-      }
-      if (!fits.length) fits = pool.filter((it) => !taken.has(it.id));
-      if (!fits.length) continue;
-      fits.sort((x, y) => x.rating - y.rating);
-      const it = randomOf(fits.slice(0, Math.max(1, Math.ceil(fits.length / 2))));
-      record(room, pid, it.id, i, true, 0);
-    }
-  }
 }
 
 /** Players who could still outbid the leader. */
 function stillIn(room: Room) {
   const d = room.draft!;
   const lot = d.auction!.lot!;
-  const min = lot.leader ? lot.bid + 1 : 0;
-  return lot.eligible.filter((p) => p !== lot.leader && !lot.passed.includes(p) && d.budgets[p] >= min);
+  return lot.eligible.filter((p) => p !== lot.leader && !lot.passed.includes(p) && d.budgets[p] >= lot.bid + 1);
 }
 
-function resolveLot(room: Room) {
+function openAt(room: Room, amount: number) {
+  const d = room.draft!;
+  const lot = d.auction!.lot!;
+  lot.opened = true;
+  lot.leader = lot.opener;
+  lot.bid = amount;
+  lot.bids.push({ by: lot.opener, amount, at: Date.now() });
+}
+
+/** Closes the lot: the leader (or the opener at $0 if it was never opened) takes the player. */
+function sell(room: Room) {
   const d = room.draft!;
   const a = d.auction!;
   const lot = a.lot;
   if (!lot) return nextLot(room);
+  if (!lot.opened) openAt(room, 0);
+  const winner = lot.leader!;
   const item = getItem(room, lot.itemId)!;
   const sec = a.sections[a.section].key;
-  if (lot.leader) {
-    const slot = slotForItem(room, lot.leader, item, sec);
-    d.budgets[lot.leader] = Math.max(0, d.budgets[lot.leader] - lot.bid);
-    record(room, lot.leader, item.id, slot, false, lot.bid);
-    a.last = { itemId: item.id, by: lot.leader, price: lot.bid, at: Date.now() };
-    a.unsoldStreak = 0;
-  } else {
-    a.last = { itemId: item.id, by: null, price: 0, at: Date.now() };
-    a.unsoldStreak++;
+  let slot = slotForItem(room, winner, item, sec);
+  if (slot < 0) slot = openIn(room, winner, sec)[0]?.i ?? -1;
+  if (slot >= 0) {
+    d.budgets[winner] = Math.max(0, d.budgets[winner] - lot.bid);
+    record(room, winner, item.id, slot, false, lot.bid);
   }
+  a.last = { itemId: item.id, by: winner, price: lot.bid, at: Date.now() };
   nextLot(room);
 }
 
 function checkLot(room: Room) {
-  if (!stillIn(room).length) resolveLot(room);
+  const lot = room.draft!.auction!.lot!;
+  if (lot.opened && !stillIn(room).length) sell(room);
+}
+
+/** Clock ran out: an unopened lot is forced open at $0 for the opener (they have to take it). */
+function expireLot(room: Room) {
+  const d = room.draft!;
+  const lot = d.auction!.lot;
+  if (!lot) return nextLot(room);
+  if (lot.opened) return sell(room);
+  openAt(room, 0);
+  if (!stillIn(room).length) return sell(room);
+  lot.endsAt = Date.now() + BID_EXTEND * 1000;
+  d.deadline = lot.endsAt;
 }
 
 function liveLot(room: Room, lotNo: unknown) {
@@ -397,14 +419,24 @@ function liveLot(room: Room, lotNo: unknown) {
   return d.auction.lot;
 }
 
+const nameOf = (room: Room, id: string) => room.members.find((m) => m.id === id)?.name ?? "the opener";
+
 export function auctionBid(room: Room, playerId: string, amount: number, lotNo?: unknown) {
   const lot = liveLot(room, lotNo);
   const d = room.draft!;
+  if (!Number.isInteger(amount) || amount < 0) throw new HttpError(400, "Bids are whole dollars.");
+  if (amount > d.budgets[playerId]) throw new HttpError(400, `You only have $${d.budgets[playerId]}.`);
+  if (!lot.opened) {
+    if (playerId !== lot.opener) throw new HttpError(403, `Wait for ${nameOf(room, lot.opener)} to open the bidding.`);
+    openAt(room, amount);
+    // Fresh clock for everyone else to respond.
+    lot.endsAt = Date.now() + room.settings.bidTimer * 1000;
+    d.deadline = lot.endsAt;
+    return checkLot(room);
+  }
   if (!lot.eligible.includes(playerId)) throw new HttpError(403, "You don't need this position.");
   if (lot.leader === playerId) throw new HttpError(400, "You're already the highest bidder.");
-  const min = lot.leader ? lot.bid + 1 : 0;
-  if (!Number.isInteger(amount) || amount < min) throw new HttpError(400, `Bid at least $${min}.`);
-  if (amount > d.budgets[playerId]) throw new HttpError(400, `You only have $${d.budgets[playerId]}.`);
+  if (amount < lot.bid + 1) throw new HttpError(400, `Bid at least $${lot.bid + 1}.`);
   lot.bid = amount;
   lot.leader = playerId;
   lot.passed = lot.passed.filter((p) => p !== playerId);
@@ -418,9 +450,23 @@ export function auctionBid(room: Room, playerId: string, amount: number, lotNo?:
 export function auctionPass(room: Room, playerId: string, lotNo?: unknown) {
   const lot = liveLot(room, lotNo);
   if (!lot.eligible.includes(playerId)) throw new HttpError(403, "You're not in on this one.");
+  if (!lot.opened && playerId === lot.opener) throw new HttpError(400, "It's your turn — open the bidding or use a skip.");
   if (lot.leader === playerId) throw new HttpError(400, "You're the highest bidder — you can't pass now.");
   if (!lot.passed.includes(playerId)) lot.passed.push(playerId);
   checkLot(room);
+}
+
+/** The opener rerolls the player they were offered (limited skips). */
+export function auctionSkip(room: Room, playerId: string, lotNo?: unknown) {
+  const lot = liveLot(room, lotNo);
+  const d = room.draft!;
+  const a = d.auction!;
+  if (lot.opener !== playerId) throw new HttpError(403, "Only the player whose turn it is can skip.");
+  if (lot.opened) throw new HttpError(400, "Bidding already started — too late to skip.");
+  if ((a.skips[playerId] ?? 0) <= 0) throw new HttpError(400, "No skips left — you have to open the bidding on this one.");
+  a.skips[playerId]--;
+  a.last = { itemId: lot.itemId, by: null, price: 0, at: Date.now(), skipped: true };
+  putUp(room, playerId, a.sections[a.section].key);
 }
 
 // ---------------------------------------------------------------- timers
@@ -429,14 +475,14 @@ export function tick(room: Room, now = Date.now()) {
   const d = room.draft;
   if (room.phase !== "drafting" || !d?.deadline || now < d.deadline) return false;
   if (room.settings.mode === "snake") autoSnake(room);
-  else resolveLot(room);
+  else expireLot(room);
   return true;
 }
 
 export function forceAdvance(room: Room) {
   if (room.phase !== "drafting" || !room.draft) throw new HttpError(400, "Not drafting.");
   if (room.settings.mode === "snake") autoSnake(room);
-  else resolveLot(room);
+  else sell(room);
 }
 
 // ---------------------------------------------------------------- membership & misc

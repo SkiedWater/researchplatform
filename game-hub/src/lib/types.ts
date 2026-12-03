@@ -57,7 +57,10 @@ export interface Pick {
 export interface Lot {
   no: number;
   itemId: string;
-  /** Current high bid (0 before anyone bids). */
+  /** Whose turn it is: they open the bidding (any amount, $0 up) or use a skip. */
+  opener: string;
+  opened: boolean;
+  /** Current high bid. */
   bid: number;
   leader: string | null;
   /** Players who still need this position (the only ones who can bid). */
@@ -73,10 +76,13 @@ export interface AuctionState {
   sections: { key: string; label: string }[];
   lot: Lot | null;
   lotNo: number;
-  /** Everything already put up for auction (sold or not). */
+  /** Everything already put up for auction (sold or skipped). */
   seen: string[];
-  unsoldStreak: number;
-  last: { itemId: string; by: string | null; price: number; at: number } | null;
+  /** Rotating turn pointer into draft.order. */
+  turn: number;
+  /** Skips (rerolls) each player has left. */
+  skips: Record<string, number>;
+  last: { itemId: string; by: string | null; price: number; at: number; skipped?: boolean } | null;
 }
 
 export interface DraftState {

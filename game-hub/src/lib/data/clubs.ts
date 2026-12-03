@@ -37,18 +37,18 @@ const L: Record<League, string[]> = {
   "Serie A": [
     "Juventus", "AC Milan", "Inter", "Roma", "Lazio", "Napoli", "Fiorentina",
     "Parma", "Atalanta", "Sampdoria", "Udinese", "Torino", "Genoa", "Bologna",
-    "Brescia", "Palermo", "Chievo", "Cagliari", "Vicenza", "Piacenza", "Cremonese", "Sassuolo", "Empoli", "Verona",
+    "Brescia", "Palermo", "Chievo", "Cagliari", "Vicenza", "Piacenza", "Cremonese", "Sassuolo", "Empoli", "Verona", "Bari",
   ],
   Bundesliga: [
     "Bayern Munich", "Borussia Dortmund", "Bayer Leverkusen", "Schalke",
     "Werder Bremen", "Hamburg", "Wolfsburg", "RB Leipzig", "Stuttgart",
     "Borussia Mönchengladbach", "Eintracht Frankfurt", "Hertha Berlin",
-    "Kaiserslautern", "Köln", "Hoffenheim", "Union Berlin",
+    "Kaiserslautern", "Köln", "Hoffenheim", "Union Berlin", "Freiburg",
   ],
   "Ligue 1": [
     "PSG", "Marseille", "Lyon", "Monaco", "Lille", "Bordeaux", "Nantes",
     "Saint-Étienne", "Rennes", "Auxerre", "Nice", "Lens", "Montpellier",
-    "Le Havre", "Cannes", "Toulouse", "Metz", "Le Mans", "Caen", "Sedan",
+    "Le Havre", "Cannes", "Toulouse", "Metz", "Le Mans", "Caen", "Sedan", "Lorient", "Guingamp",
   ],
   Eredivisie: ["Ajax", "PSV", "Feyenoord", "AZ", "Twente", "Heerenveen", "Groningen"],
   "Primeira Liga": ["Benfica", "Porto", "Sporting CP", "Braga", "Boavista"],
@@ -89,6 +89,7 @@ export function leagueOf(club: string): League {
 }
 
 export const NATIONS: Record<string, { name: string; flag: string }> = {
+  CRC: { name: "Costa Rica", flag: "🇨🇷" },
   ENG: { name: "England", flag: "🏴󠁧󠁢󠁥󠁮󠁧󠁿" },
   SCO: { name: "Scotland", flag: "🏴󠁧󠁢󠁳󠁣󠁴󠁿" },
   WAL: { name: "Wales", flag: "🏴󠁧󠁢󠁷󠁬󠁳󠁿" },
