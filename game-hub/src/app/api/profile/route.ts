@@ -13,6 +13,13 @@ export async function POST(req: Request) {
 
 export async function GET(req: Request) {
   try {
+    // ?check=name → is this username free? (lets the signup wizard fail fast on step 1)
+    const check = new URL(req.url).searchParams.get("check");
+    if (check !== null) {
+      const name = check.trim();
+      const valid = /^[A-Za-z0-9_]{3,16}$/.test(name);
+      return Response.json({ valid, available: valid && !(await getStore().getProfileByName(name)) });
+    }
     return Response.json({ profile: await requirePlayer(req) });
   } catch (e) {
     return errorResponse(e);

@@ -1,4 +1,5 @@
 "use client";
+import { PRESET_BY_ID } from "@/lib/presets";
 import { useState } from "react";
 import { RotateCcw, Scale } from "lucide-react";
 import { getItem } from "@/lib/items";
@@ -37,7 +38,7 @@ export function Generating({ room }: { room: Room }) {
       <div style={{ fontSize: 54, animation: "float 2s ease-in-out infinite" }}>✨</div>
       <h2 style={{ fontSize: 28 }}>Building the pool…</h2>
       <p className="muted">
-        The AI is putting together a draft pool for <b style={{ color: "var(--text)" }}>“{room.settings.customTopic}”</b> — slots, ratings, prices, the lot.
+        The AI is putting together a draft pool for <b style={{ color: "var(--text)" }}>“{PRESET_BY_ID.get(room.settings.preset)?.title ?? room.settings.customTopic}”</b> — slots, ratings, prices, the lot.
       </p>
       <div className="loading-bar" />
     </div>

@@ -20,6 +20,7 @@ import {
   viewFor,
 } from "@/lib/engine";
 import { runGenerate, runJudge } from "@/lib/jobs";
+import { poolKey } from "@/lib/presets";
 import { getStore } from "@/lib/store";
 import type { Room } from "@/lib/types";
 
@@ -90,20 +91,30 @@ export async function POST(req: Request, ctx: RouteContext<"/api/rooms/[code]">)
           isHost(r);
           if (r.phase !== "lobby") throw new HttpError(400, "Settings are locked once the draft starts.");
           r.settings = sanitizeSettings(body.settings ?? {}, r.settings);
+          r.settings.maxPlayers = Math.max(r.settings.maxPlayers, r.members.length);
           r.error = null;
+          return;
+        case "generate":
+          isHost(r);
+          if (r.phase !== "lobby") throw new HttpError(400, "Can only build a pool in the lobby.");
+          if (r.settings.topic !== "custom") throw new HttpError(400, "Football uses the built-in player database.");
+          if (!aiAvailable()) throw new HttpError(400, "AI pools need GEMINI_API_KEY on the server.");
+          if (r.settings.customTopic.trim().length < 2) throw new HttpError(400, "Type a topic first.");
+          r.error = null;
+          r.phase = "generating";
+          job.next = "generate";
           return;
         case "start": {
           isHost(r);
           if (r.phase !== "lobby") throw new HttpError(400, "Already started.");
           r.error = null;
           if (r.settings.topic === "custom") {
-            if (!aiAvailable())
-              throw new HttpError(400, "Custom topics need the AI (ANTHROPIC_API_KEY isn't set on the server).");
-            if (r.settings.customTopic.trim().length < 2) throw new HttpError(400, "Type a topic first.");
-            r.pool = [];
-            r.poolMeta = null;
-            r.phase = "generating";
-            job.next = "generate";
+            if (!r.pool.length || r.poolMeta?.key !== poolKey(r.settings.customTopic, r.settings.customSlots))
+              throw new HttpError(400, "Generate the pool first.");
+            const need = r.members.length * r.settings.customSlots;
+            if (r.pool.length < need)
+              throw new HttpError(400, `This pool has ${r.pool.length} picks but ${r.members.length} players need ${need} — regenerate it.`);
+            beginDraft(r);
             return;
           }
           validateFootballPool(r);

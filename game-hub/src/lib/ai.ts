@@ -1,38 +1,80 @@
 import "server-only";
-import Anthropic from "@anthropic-ai/sdk";
-import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { FOOTBALLER_BY_ID } from "./football";
 import { NATIONS } from "./data/clubs";
 import { getItem, slotFit } from "./items";
 import type { Item, JudgeResult, PanelReport, Room, TeamVerdict } from "./types";
 
-const MODEL = "claude-opus-5-5";
+// Google AI Studio (Gemini API). Free tier friendly: one call per pool, one call per judging.
+// The "-latest" alias tracks Google's current Flash-Lite model, the cheapest/highest-quota one.
+const MODEL = () => process.env.GEMINI_MODEL || "gemini-flash-lite-latest";
+const KEY = () => process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || "";
 
-export const aiAvailable = () => !!process.env.ANTHROPIC_API_KEY;
+export const aiAvailable = () => !!KEY();
 
-let client: Anthropic | null = null;
-const getClient = () => (client ??= new Anthropic());
+/** Converts a zod schema into the OpenAPI-subset schema Gemini's structured output takes. */
+function toGemini(s: z.ZodType): Record<string, unknown> {
+  if (s instanceof z.ZodObject) {
+    const shape = s.shape as Record<string, z.ZodType>;
+    return {
+      type: "OBJECT",
+      properties: Object.fromEntries(Object.entries(shape).map(([k, v]) => [k, toGemini(v)])),
+      required: Object.keys(shape),
+      propertyOrdering: Object.keys(shape),
+    };
+  }
+  if (s instanceof z.ZodArray) return { type: "ARRAY", items: toGemini(s.element as z.ZodType) };
+  if (s instanceof z.ZodNumber) return { type: "NUMBER" };
+  if (s instanceof z.ZodBoolean) return { type: "BOOLEAN" };
+  return { type: "STRING" };
+}
 
-/** Structured-output call with server-side refusal fallback enabled. */
-async function ask<T extends z.ZodType>(opts: {
-  system: string;
-  prompt: string;
-  schema: T;
-  effort: "low" | "medium" | "high";
-}): Promise<z.infer<T>> {
-  const res = await getClient().beta.messages.parse({
-    model: MODEL,
-    max_tokens: 16000,
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
-    system: opts.system,
-    messages: [{ role: "user", content: opts.prompt }],
-    output_config: { effort: opts.effort, format: betaZodOutputFormat(opts.schema) },
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** One structured-output request. Retries once on overload; 429 (quota) is surfaced. */
+async function ask<T extends z.ZodType>(opts: { system: string; prompt: string; schema: T; maxTokens: number }): Promise<z.infer<T>> {
+  const body = JSON.stringify({
+    systemInstruction: { parts: [{ text: opts.system }] },
+    contents: [{ role: "user", parts: [{ text: opts.prompt }] }],
+    generationConfig: {
+      responseMimeType: "application/json",
+      responseSchema: toGemini(opts.schema),
+      maxOutputTokens: opts.maxTokens,
+      temperature: 0.9,
+    },
   });
-  if (res.stop_reason === "refusal") throw new Error("The AI declined this request.");
-  if (!res.parsed_output) throw new Error(`AI returned no usable output (${res.stop_reason}).`);
-  return res.parsed_output as z.infer<T>;
+  let res: Response | null = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    res = await fetch(`${process.env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com"}/v1beta/models/${MODEL()}:generateContent`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-goog-api-key": KEY() },
+      body,
+    });
+    if (res.status !== 503 && res.status !== 500) break;
+    await sleep(2500);
+  }
+  if (!res!.ok) {
+    if (res!.status === 429) throw new Error("the free AI quota is used up for now — try again in a minute");
+    const t = await res!.text().catch(() => "");
+    throw new Error(`Gemini ${res!.status}: ${t.slice(0, 140)}`);
+  }
+  const json = (await res!.json()) as {
+    candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[];
+    promptFeedback?: { blockReason?: string };
+  };
+  if (json.promptFeedback?.blockReason) throw new Error("the AI declined this topic");
+  const c = json.candidates?.[0];
+  const text = c?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
+  if (!text) throw new Error(`AI returned nothing (${c?.finishReason ?? "no candidate"})`);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error(`AI output was cut off (${c?.finishReason ?? "bad JSON"})`);
+  }
+  const ok = opts.schema.safeParse(parsed);
+  if (!ok.success) throw new Error("AI output didn't match the expected shape");
+  return ok.data as z.infer<T>;
 }
 
 // ------------------------------------------------------------------ pool generation
@@ -53,9 +95,10 @@ const PoolSchema = z.object({
 });
 
 export async function generatePool(topic: string, slotCount: number, players: number) {
-  const count = Math.min(120, Math.max(40, Math.ceil(players * slotCount * 2.5)));
+  // Smallish pools keep each call well inside free-tier token limits.
+  const count = Math.min(80, Math.max(30, Math.ceil(players * slotCount * 2.2)));
   const out = await ask({
-    effort: "medium",
+    maxTokens: 12000,
     schema: PoolSchema,
     system:
       "You design draft-game pools for a party game where friends take turns drafting the best collection on a theme. " +
@@ -173,11 +216,13 @@ const LENSES = {
   ],
 };
 
-const PanelSchema = z.object({
-  scores: z.array(z.object({ playerId: z.string(), score: z.number(), note: z.string() })),
-});
-
-const HeadSchema = z.object({
+const JudgeSchema = z.object({
+  panel: z.array(
+    z.object({
+      judge: z.string(),
+      scores: z.array(z.object({ playerId: z.string(), score: z.number(), note: z.string() })),
+    }),
+  ),
   headline: z.string(),
   crossCheck: z.string(),
   verdicts: z.array(
@@ -201,44 +246,34 @@ export async function aiJudge(room: Room): Promise<JudgeResult> {
   const ctx = context(room);
   const lenses = LENSES[room.settings.topic === "football" ? "football" : "custom"];
 
-  const panel: PanelReport[] = await Promise.all(
-    lenses.map(async (l) => {
-      const r = await ask({
-        effort: "medium",
-        schema: PanelSchema,
-        system: `You are ${l.judge}, one of three independent judges on a draft-game panel. Your lens: ${l.lens} Judge ONLY through your lens. Be decisive and specific — name players/picks. Scores are 0–100 with one decimal; separate the teams clearly rather than bunching them.`,
-        prompt: `${ctx}\n\n${teams}\n\nScore every team (use the exact playerId). note: 2 sentences max explaining the score.`,
-      });
-      return { judge: l.judge, lens: l.lens, scores: r.scores };
-    }),
-  );
-
-  const panelText = panel
-    .map((p) => `${p.judge} (${p.lens})\n${p.scores.map((s) => `  ${s.playerId}: ${s.score} — ${s.note}`).join("\n")}`)
-    .join("\n\n");
-
+  // Single call: the model plays all three panel judges, then the head judge cross-checks them.
   const head = await ask({
-    effort: "high",
-    schema: HeadSchema,
+    maxTokens: 8000,
+    schema: JudgeSchema,
     system:
-      "You are the Head Judge of a draft game between friends. Three panel judges scored independently through different lenses. " +
-      "Cross-check them: where they disagree, re-examine the actual picks yourself and decide who is right. Then deliver the final verdict. " +
-      "Be fair, specific and entertaining — friends will screenshot this. Never let a team win just for being listed first.",
+      "You run the judging of a draft game between friends. First act as three independent panel judges, each scoring ONLY through their own lens. " +
+      "Then act as the Head Judge: cross-check the panel, re-examine the actual picks where they disagree, and deliver the final verdict. " +
+      "Be decisive, specific (name the picks) and entertaining — friends will screenshot this. Never let a team win just for being listed first.",
     prompt: `${ctx}
 
 ${teams}
 
-PANEL REPORTS
-${panelText}
+PANEL JUDGES
+${lenses.map((l) => `- ${l.judge}: ${l.lens}`).join("\n")}
 
 Deliver:
-- verdicts: one per team (exact playerId). overall 0–100 with one decimal (the final rating, informed by but not just an average of the panel). subscores: 4 labelled scores (football: Attack, Midfield, Defence, Chemistry; custom: Quality, Synergy, Iconic, Balance). strengths/weaknesses: 2–3 short bullets each. mvpItemId: the id of the team's best pick. teamName: a funny nickname for the team. summary: 2–3 sentences. roast: one savage-but-friendly line.
+- panel: one entry per judge above (exact judge name), with a score for every team (exact playerId), 0–100 with one decimal, teams clearly separated; note: max 2 sentences.
+- verdicts: one per team (exact playerId). overall 0–100 with one decimal (informed by, not just an average of, the panel). subscores: 4 labelled scores (football: Attack, Midfield, Defence, Chemistry; custom: Quality, Synergy, Iconic, Balance). strengths/weaknesses: 2–3 short bullets each. mvpItemId: the id of the team's best pick. teamName: a funny nickname. summary: 2–3 sentences. roast: one savage-but-friendly line.
 - ranking: playerIds best to worst (must agree with overall).
 - crossCheck: 2–4 sentences on where the panel disagreed and how you settled it.
 - headline: one dramatic line announcing the winner.`,
   });
 
   const ids = new Set(room.draft!.order);
+  const panel: PanelReport[] = lenses.map((l, i) => {
+    const p = head.panel.find((x) => x.judge.toLowerCase() === l.judge.toLowerCase()) ?? head.panel[i];
+    return { judge: l.judge, lens: l.lens, scores: (p?.scores ?? []).filter((s) => ids.has(s.playerId)) };
+  });
   const verdicts = head.verdicts
     .filter((v) => ids.has(v.playerId))
     .map((v) => ({ ...v, overall: Math.round(Math.min(100, Math.max(0, v.overall)) * 10) / 10 }));

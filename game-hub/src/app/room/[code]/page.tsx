@@ -1,9 +1,10 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { Copy, LogOut, Play, UserX } from "lucide-react";
+import { Copy, LogOut, Play, RefreshCw, Sparkles, UserX } from "lucide-react";
 import { useRoom, useSession } from "@/lib/client";
-import type { Settings } from "@/lib/types";
+import type { Room, Settings } from "@/lib/types";
+import { PRESET_BY_ID, poolKey } from "@/lib/presets";
 import { ProfileSetup } from "@/components/ProfileSetup";
 import { FormationPicker, Setup } from "@/components/Setup";
 import { Draft } from "@/components/Draft";
@@ -107,6 +108,9 @@ export default function RoomPage() {
     );
 
   const sr = shownRoom!;
+  const preset = PRESET_BY_ID.get(sr.settings.preset);
+  const aiTopic = sr.settings.topic === "custom";
+  const poolReady = !aiTopic || (sr.pool.length > 0 && sr.poolMeta?.key === poolKey(sr.settings.customTopic, sr.settings.customSlots));
 
   return (
     <div className="wrap">
@@ -119,7 +123,7 @@ export default function RoomPage() {
           <Copy size={14} /> {copied ? "Link copied!" : "Copy invite link"}
         </button>
         <span className="badge violet">
-          {sr.settings.topic === "football" ? "⚽ Football" : `✨ ${sr.poolMeta?.title || sr.settings.customTopic || "Custom topic"}`}
+          {sr.settings.topic === "football" ? "⚽ Soccer" : preset ? `${preset.emoji} ${preset.title}` : `✨ ${sr.poolMeta?.title || sr.settings.customTopic || "Custom topic"}`}
         </span>
         <span className="badge">{sr.settings.mode === "snake" ? "Snake draft" : `Auction · $${sr.settings.budget}`}</span>
         <div className="grow" />
@@ -144,22 +148,29 @@ export default function RoomPage() {
 
       <div className="room-grid">
         <main>
+          {sr.phase === "lobby" && aiTopic && (
+            <PoolCard room={sr} ready={poolReady} isHost={isHost} busy={!!pending} ai={!!data?.ai} onGenerate={() => run("generate")} />
+          )}
           {sr.phase === "lobby" && (
             <div className="card">
               <div className="row" style={{ marginBottom: 14, flexWrap: "wrap" }}>
                 <div className="grow">
                   <h2 style={{ fontSize: 24 }}>Game setup</h2>
                   <div className="small muted">
-                    {isHost ? "You're the host — set it up, then hit start." : "The host is setting things up…"}
+                    {!isHost
+                      ? "The host is setting things up…"
+                      : poolReady
+                        ? "You're the host — hit start when everyone's in."
+                        : "You're the host — generate the pool, then hit start."}
                   </div>
                 </div>
                 {isHost && (
-                  <button className="btn lime lg" onClick={() => run("start")} disabled={!!pending}>
+                  <button className="btn lime lg" onClick={() => run("start")} disabled={!!pending || !poolReady} title={poolReady ? "" : "Generate the pool first"}>
                     <Play size={17} /> Start draft
                   </button>
                 )}
               </div>
-              <Setup room={sr} isHost={isHost} onChange={changeSettings} ai={!!data?.ai} />
+              <Setup settings={sr.settings} members={sr.members.length} isHost={isHost} onChange={changeSettings} ai={!!data?.ai} />
             </div>
           )}
           {sr.phase === "lobby" && isMember && sr.settings.topic === "football" && (
@@ -172,7 +183,16 @@ export default function RoomPage() {
               />
             </div>
           )}
-          {sr.phase === "generating" && <Generating room={sr} />}
+          {sr.phase === "generating" && (
+            <>
+              <Generating room={sr} />
+              {isHost && (
+                <div style={{ textAlign: "center", marginTop: 12 }}>
+                  <button className="btn sm ghost" onClick={() => run("lobby")}>Taking forever? Cancel</button>
+                </div>
+              )}
+            </>
+          )}
           {sr.phase === "drafting" && sr.draft && <Draft room={sr} me={me} act={run} now={now} isHost={isHost} />}
           {sr.phase === "judging" && (
             <>
@@ -190,7 +210,7 @@ export default function RoomPage() {
         <aside className="side">
           <div className="card tight members">
             <div className="label" style={{ marginBottom: 6 }}>
-              Players · {sr.members.length}/8
+              Players · {sr.members.length}/{sr.settings.maxPlayers || 8}
             </div>
             {sr.members.map((m) => (
               <div className="m" key={m.id}>
@@ -223,6 +243,64 @@ export default function RoomPage() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Lobby card for AI topics: generate (or regenerate) the pool and preview it before starting. */
+function PoolCard({
+  room,
+  ready,
+  isHost,
+  busy,
+  ai,
+  onGenerate,
+}: {
+  room: Room;
+  ready: boolean;
+  isHost: boolean;
+  busy: boolean;
+  ai: boolean;
+  onGenerate: () => void;
+}) {
+  const meta = room.poolMeta;
+  const stale = !ready && room.pool.length > 0;
+  const sample = [...room.pool].sort((a, b) => b.rating - a.rating).slice(0, 12);
+  return (
+    <div className="card pool-card" style={{ marginBottom: 14 }}>
+      <div className="row" style={{ flexWrap: "wrap", gap: 10 }}>
+        <div className="grow">
+          <div className="label">The pool</div>
+          <h2 style={{ fontSize: 22 }}>{ready && meta ? meta.title : stale ? "Settings changed — regenerate" : "Not generated yet"}</h2>
+          {ready && meta && <div className="small muted">{meta.blurb}</div>}
+        </div>
+        {isHost && (
+          <button className={`btn ${ready ? "" : "primary"} lg`} disabled={busy || !ai || room.settings.customTopic.trim().length < 2} onClick={onGenerate}>
+            {ready ? <RefreshCw size={16} /> : <Sparkles size={16} />} {ready ? "Regenerate" : "Generate pool"}
+          </button>
+        )}
+      </div>
+      {!ai && <div className="note" style={{ marginTop: 10 }}>AI pools need a <b>GEMINI_API_KEY</b> on the server.</div>}
+      {ready && meta && (
+        <>
+          <div className="wrap-row" style={{ marginTop: 12 }}>
+            {meta.slotLabels.map((l, i) => (
+              <span key={i} className="badge">{l}</span>
+            ))}
+            <span className="badge lime">{room.pool.length} picks</span>
+          </div>
+          <div className="pool-preview">
+            {sample.map((it) => (
+              <div key={it.id} className="pool-item">
+                <span className="e">{it.emoji}</span>
+                <span className="grow">{it.name}</span>
+                <span className="r">{it.rating}</span>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+      {!ready && !isHost && <div className="small muted" style={{ marginTop: 8 }}>Waiting for the host to generate it…</div>}
     </div>
   );
 }

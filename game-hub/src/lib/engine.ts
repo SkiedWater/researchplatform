@@ -5,6 +5,7 @@ import { getStore } from "./store";
 import { FOOTBALLERS, filteredFootballers, matchFilters } from "./football";
 import { FORMATIONS, canPlay, customSlots, simplePos } from "./formations";
 import { auctionSections, fitsSlot, getItem, slotFit, slotSection, SNAKE_TURN } from "./items";
+import { PRESET_BY_ID } from "./presets";
 import type { DraftState, Item, Member, Profile, Room, Settings, Slot } from "./types";
 
 export const MAX_PLAYERS = 8;
@@ -14,6 +15,8 @@ export const DEFAULT_SETTINGS: Settings = {
   customTopic: "",
   mode: "snake",
   customSlots: 6,
+  preset: "",
+  maxPlayers: 8,
   filters: { scope: "alltime", eras: [], leagues: [], clubs: [], nations: [], legendsOnly: false },
   budget: 50,
   pickTimer: 60,
@@ -45,7 +48,7 @@ function sys(room: Room, text: string) {
   if (room.chat.length > 60) room.chat = room.chat.slice(-60);
 }
 
-export async function createRoom(host: Profile): Promise<Room> {
+export async function createRoom(host: Profile, initial?: Partial<Settings>): Promise<Room> {
   const store = getStore();
   for (let i = 0; i < 20; i++) {
     const code = Array.from({ length: 4 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join("");
@@ -58,7 +61,7 @@ export async function createRoom(host: Profile): Promise<Room> {
       version: 1,
       members: [member(host)],
       phase: "lobby",
-      settings: structuredClone(DEFAULT_SETTINGS),
+      settings: sanitizeSettings(initial ?? {}, structuredClone(DEFAULT_SETTINGS)),
       pool: [],
       poolMeta: null,
       draft: null,
@@ -91,11 +94,14 @@ export async function mutateRoom(code: string, fn: (room: Room) => boolean | voi
 // ---------------------------------------------------------------- settings
 export function sanitizeSettings(input: Partial<Settings>, cur: Settings): Settings {
   const s = { ...cur, ...input };
+  const preset = s.topic === "custom" ? PRESET_BY_ID.get(String(s.preset ?? "")) : undefined;
   const strArr = (v: unknown, max = 40) =>
     Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, max) : [];
   return {
     topic: s.topic === "custom" ? "custom" : "football",
-    customTopic: String(s.customTopic ?? "").slice(0, 120),
+    customTopic: preset ? preset.prompt : String(s.customTopic ?? "").slice(0, 120),
+    preset: preset?.id ?? "",
+    maxPlayers: Math.min(MAX_PLAYERS, Math.max(2, Math.round(Number(s.maxPlayers) || MAX_PLAYERS))),
     mode: s.mode === "auction" ? "auction" : "snake",
     customSlots: Math.min(11, Math.max(3, Math.round(Number(s.customSlots) || 6))),
     filters: {
@@ -496,7 +502,8 @@ export function join(room: Room, p: Profile) {
     return;
   }
   if (room.phase !== "lobby") throw new HttpError(409, "This game already started — you can watch, and join the next one.");
-  if (room.members.length >= MAX_PLAYERS) throw new HttpError(409, `Room is full (${MAX_PLAYERS} max).`);
+  const cap = room.settings.maxPlayers || MAX_PLAYERS;
+  if (room.members.length >= cap) throw new HttpError(409, `Room is full (${cap} max).`);
   room.members.push(member(p));
   sys(room, `${p.username} joined`);
 }

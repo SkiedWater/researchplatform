@@ -1,6 +1,7 @@
 import "server-only";
 import { aiAvailable, aiJudge, generatePool, offlineJudge } from "./ai";
-import { beginDraft, mutateRoom } from "./engine";
+import { mutateRoom } from "./engine";
+import { poolKey } from "./presets";
 import { getStore } from "./store";
 import type { JudgeResult } from "./types";
 
@@ -14,7 +15,7 @@ export async function runJudge(code: string) {
   try {
     result = aiAvailable()
       ? await aiJudge(room)
-      : offlineJudge(room, "AI judges are off (no ANTHROPIC_API_KEY) — scored by the built-in calculator.");
+      : offlineJudge(room, "AI judges are off (no GEMINI_API_KEY) — scored by the built-in calculator.");
   } catch (e) {
     console.error("judge failed", e);
     result = offlineJudge(room, `AI judges hit an error (${errMsg(e)}) — scored by the built-in calculator.`);
@@ -43,12 +44,14 @@ export async function runGenerate(code: string) {
   if (!room || room.phase !== "generating") return;
   const { customTopic, customSlots } = room.settings;
   try {
-    const pool = await generatePool(customTopic, customSlots, room.members.length);
+    const players = Math.max(room.members.length, room.settings.maxPlayers || 2);
+    const pool = await generatePool(customTopic, customSlots, players);
     await mutateRoom(code, (r) => {
       if (r.phase !== "generating") return false;
       r.pool = pool.items;
-      r.poolMeta = { title: pool.title, blurb: pool.blurb, slotLabels: pool.slotLabels };
-      beginDraft(r);
+      r.poolMeta = { title: pool.title, blurb: pool.blurb, slotLabels: pool.slotLabels, key: poolKey(customTopic, customSlots) };
+      r.phase = "lobby";
+      r.chat.push({ id: crypto.randomUUID(), by: "system", text: `✨ Pool ready: ${pool.title} (${pool.items.length} picks)`, at: Date.now(), system: true });
     });
   } catch (e) {
     console.error("generate failed", e);

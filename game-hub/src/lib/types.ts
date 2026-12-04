@@ -40,6 +40,10 @@ export interface Settings {
   customTopic: string;
   mode: Mode;
   customSlots: number;
+  /** "Hot right now" preset id ("" when the topic was typed in or it's football). */
+  preset: string;
+  /** Room size cap, 2–8. */
+  maxPlayers: number;
   filters: FootballFilters;
   budget: number;
   /** Snake: seconds per pick (0 = off). */
@@ -145,7 +149,8 @@ export interface Room {
   phase: Phase;
   settings: Settings;
   pool: Item[];
-  poolMeta: { title: string; blurb: string; slotLabels: string[] } | null;
+  /** key = poolKey(topic, slots) the pool was generated for. */
+  poolMeta: { title: string; blurb: string; slotLabels: string[]; key: string } | null;
   draft: DraftState | null;
   results: JudgeResult | null;
   error: string | null;

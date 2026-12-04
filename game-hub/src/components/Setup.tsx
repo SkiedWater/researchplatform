@@ -1,25 +1,31 @@
 "use client";
 import { useMemo, useState } from "react";
-import { Crown, Gavel, Sparkles, Swords } from "lucide-react";
+import { Crown, Flame, Gavel, Sparkles, Swords } from "lucide-react";
 import { FORMATIONS } from "@/lib/formations";
 import { filterOptions, filteredFootballers } from "@/lib/football";
-import type { Room, Settings } from "@/lib/types";
+import { PRESETS, PRESET_BY_ID } from "@/lib/presets";
+import type { Settings } from "@/lib/types";
 
 const OPTS = filterOptions();
-const TOPIC_IDEAS = ["Fast food menu items", "Video games", "NBA players (all-time)", "Rappers", "Pokémon", "Movies", "Anime characters", "Snacks & sweets", "Superheroes", "F1 drivers"];
+const TOPIC_IDEAS = ["Pokémon", "Snacks & sweets", "Sneakers", "YouTubers", "Cartoon characters", "Cereal brands", "TV shows", "Soccer kits"];
 
+export type Tab = "hot" | "soccer" | "custom";
+export const tabOf = (s: Settings): Tab => (s.topic === "football" ? "soccer" : s.preset ? "hot" : "custom");
+
+/** Create-room and lobby setup: topic tabs on top, game options underneath. */
 export function Setup({
-  room,
+  settings: s,
+  members,
   isHost,
   onChange,
   ai,
 }: {
-  room: Room;
+  settings: Settings;
+  members: number;
   isHost: boolean;
   onChange: (s: Settings) => void;
   ai: boolean;
 }) {
-  const s = room.settings;
   const [clubQuery, setClubQuery] = useState("");
   const set = (patch: Partial<Settings>) => isHost && onChange({ ...s, ...patch });
   const setF = (patch: Partial<Settings["filters"]>) => set({ filters: { ...s.filters, ...patch } });
@@ -29,40 +35,59 @@ export function Setup({
   };
   const poolSize = useMemo(() => filteredFootballers(s.filters).length, [s.filters]);
   const clubs = OPTS.clubs.filter(([c]) => !clubQuery || c.toLowerCase().includes(clubQuery.toLowerCase()));
-  const dis = !isHost;
+  const tab = tabOf(s);
+  const thing = s.topic === "football" ? "player" : "pick";
+
+  function pickTab(t: Tab) {
+    if (t === "soccer") set({ topic: "football", preset: "" });
+    else if (t === "custom") set({ topic: "custom", preset: "", customTopic: s.preset ? "" : s.customTopic });
+    else {
+      const p = PRESET_BY_ID.get(s.preset) ?? PRESETS[0];
+      set({ topic: "custom", preset: p.id, customTopic: p.prompt, customSlots: p.slots });
+    }
+  }
 
   return (
-    <fieldset disabled={dis} style={{ border: 0, padding: 0, margin: 0 }}>
-      <div className="setup-section">
-        <div className="label" style={{ marginBottom: 8 }}>What are we drafting?</div>
-        <div className="seg">
-          <button type="button" className={s.topic === "football" ? "on" : ""} onClick={() => set({ topic: "football" })}>
-            ⚽ Football players
-          </button>
-          <button type="button" className={s.topic === "custom" ? "on" : ""} onClick={() => set({ topic: "custom" })}>
-            ✨ Any topic (AI)
-          </button>
-        </div>
+    <fieldset disabled={!isHost} style={{ border: 0, padding: 0, margin: 0 }}>
+      <div className="tabs" role="tablist">
+        <button type="button" role="tab" className={tab === "hot" ? "on" : ""} onClick={() => pickTab("hot")}>
+          <Flame size={16} /> Hot right now
+        </button>
+        <button type="button" role="tab" className={tab === "soccer" ? "on" : ""} onClick={() => pickTab("soccer")}>
+          ⚽ Soccer
+        </button>
+        <button type="button" role="tab" className={tab === "custom" ? "on" : ""} onClick={() => pickTab("custom")}>
+          <Sparkles size={16} /> Custom
+        </button>
       </div>
 
-      <div className="setup-section">
-        <div className="label" style={{ marginBottom: 8 }}>Game mode</div>
-        <div className="mode-cards">
-          <button type="button" className={`mode-card ${s.mode === "snake" ? "on" : ""}`} onClick={() => set({ mode: "snake" })}>
-            <b><Swords size={15} style={{ verticalAlign: -2 }} /> Snake draft</b>
-            <span className="small muted">Take turns picking from the whole pool. Once someone&apos;s taken, they&apos;re gone. Order reverses every round.</span>
-          </button>
-          <button type="button" className={`mode-card ${s.mode === "auction" ? "on" : ""}`} onClick={() => set({ mode: "auction" })}>
-            <b><Gavel size={15} style={{ verticalAlign: -2 }} /> Live auction</b>
-            <span className="small muted">
-              Everyone gets ${s.budget}. Take turns opening the bidding on one {s.topic === "football" ? "player" : "pick"} at a time (from $0), or use one of 3 skips. Highest bid wins.
-              {s.topic === "football" && " Goes GK → defenders → midfielders → attackers."}
-            </span>
-          </button>
+      {tab !== "soccer" && !ai && (
+        <div className="note" style={{ marginTop: 14 }}>
+          AI pools need a <b>GEMINI_API_KEY</b> on the server. Soccer works without it.
         </div>
-      </div>
+      )}
 
-      {s.topic === "football" ? (
+      {tab === "hot" && (
+        <div className="setup-section">
+          <div className="preset-grid">
+            {PRESETS.map((p) => (
+              <button
+                type="button"
+                key={p.id}
+                className={`preset ${s.preset === p.id ? "on" : ""}`}
+                onClick={() => set({ topic: "custom", preset: p.id, customTopic: p.prompt, customSlots: p.slots })}
+              >
+                <span className="preset-emoji">{p.emoji}</span>
+                <b>{p.title}</b>
+                <span className="tiny muted">{p.blurb}</span>
+              </button>
+            ))}
+          </div>
+          <p className="tiny dim" style={{ margin: "10px 0 0" }}>Every pool is generated fresh by the AI — no two games are the same.</p>
+        </div>
+      )}
+
+      {tab === "soccer" && (
         <>
           <div className="setup-section">
             <div className="label" style={{ marginBottom: 8 }}>Ratings</div>
@@ -88,7 +113,7 @@ export function Setup({
             </p>
             <div className="row" style={{ marginBottom: 8, justifyContent: "space-between" }}>
               <div className="label">Player pool</div>
-              <span className={`badge ${poolSize < room.members.length * 13 ? "hot" : "lime"}`}>
+              <span className={`badge ${poolSize < members * 13 ? "hot" : "lime"}`}>
                 {poolSize} players
               </span>
             </div>
@@ -149,19 +174,15 @@ export function Setup({
               </div>
             </div>
           </div>
-
         </>
-      ) : (
+      )}
+
+      {tab === "custom" && (
         <div className="setup-section">
-          <div className="label" style={{ marginBottom: 8 }}>Topic</div>
-          {!ai && (
-            <div className="note" style={{ marginBottom: 10 }}>
-              Custom topics need an <b>ANTHROPIC_API_KEY</b> on the server. Football works without it.
-            </div>
-          )}
+          <div className="label" style={{ marginBottom: 8 }}>Your topic</div>
           <input
             className="input"
-            placeholder="e.g. Fast food items, Video games, Rappers…"
+            placeholder="Anything — e.g. Fast food items, Pokémon, Sneakers…"
             value={s.customTopic}
             maxLength={120}
             onChange={(e) => set({ customTopic: e.target.value })}
@@ -173,28 +194,57 @@ export function Setup({
               </button>
             ))}
           </div>
-          <div className="row" style={{ marginTop: 14 }}>
-            <div className="label grow">Picks per player</div>
+          <p className="tiny dim" style={{ margin: "10px 0 0" }}>
+            The AI invents the slots (e.g. Burger / Side / Drink…) and a pool of real entries with ratings.
+          </p>
+        </div>
+      )}
+
+      <div className="setup-section options">
+        <div className="label" style={{ marginBottom: 10 }}>Options</div>
+        <div className="col" style={{ gap: 12 }}>
+          <div className="opt-row">
+            <div className="opt-label">Players</div>
             <div className="seg">
-              {[4, 5, 6, 8, 11].map((n) => (
-                <button type="button" key={n} className={s.customSlots === n ? "on" : ""} onClick={() => set({ customSlots: n })}>
+              {[2, 3, 4, 5, 6, 7, 8].map((n) => (
+                <button type="button" key={n} disabled={n < members} className={s.maxPlayers === n ? "on" : ""} onClick={() => set({ maxPlayers: n })}>
                   {n}
                 </button>
               ))}
             </div>
           </div>
-          <p className="tiny dim" style={{ marginBottom: 0 }}>
-            The AI invents the slots (e.g. Burger / Side / Drink…) and a pool of real entries with ratings and prices.
-          </p>
-        </div>
-      )}
-
-      <div className="setup-section">
-        <div className="col" style={{ gap: 12 }}>
-          {s.mode === "auction" && (
+          <div className="opt-row">
+            <div className="opt-label">Game mode</div>
+            <div className="mode-cards">
+              <button type="button" className={`mode-card ${s.mode === "snake" ? "on" : ""}`} onClick={() => set({ mode: "snake" })}>
+                <b><Swords size={15} style={{ verticalAlign: -2 }} /> Snake draft</b>
+                <span className="small muted">Take turns picking from the whole pool. Order reverses every round.</span>
+              </button>
+              <button type="button" className={`mode-card ${s.mode === "auction" ? "on" : ""}`} onClick={() => set({ mode: "auction" })}>
+                <b><Gavel size={15} style={{ verticalAlign: -2 }} /> Live auction</b>
+                <span className="small muted">
+                  Take turns opening the bidding on one {thing} at a time (from $0), or use one of 3 skips. Highest bid wins.
+                  {s.topic === "football" && " GK → defenders → midfielders → attackers."}
+                </span>
+              </button>
+            </div>
+          </div>
+          {s.topic === "custom" && (
+            <div className="opt-row">
+              <div className="opt-label">Picks each</div>
+              <div className="seg">
+                {[4, 5, 6, 8, 11].map((n) => (
+                  <button type="button" key={n} className={s.customSlots === n ? "on" : ""} onClick={() => set({ customSlots: n })}>
+                    {n}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {s.mode === "auction" ? (
             <>
-              <div className="row" style={{ flexWrap: "wrap" }}>
-                <div className="label grow">Budget</div>
+              <div className="opt-row">
+                <div className="opt-label">Budget</div>
                 <div className="seg">
                   {[30, 50, 75, 100].map((n) => (
                     <button type="button" key={n} className={s.budget === n ? "on" : ""} onClick={() => set({ budget: n })}>
@@ -203,8 +253,8 @@ export function Setup({
                   ))}
                 </div>
               </div>
-              <div className="row" style={{ flexWrap: "wrap" }}>
-                <div className="label grow">Bid clock</div>
+              <div className="opt-row">
+                <div className="opt-label">Bid clock</div>
                 <div className="seg">
                   {[8, 12, 15, 20, 30].map((n) => (
                     <button type="button" key={n} className={s.bidTimer === n ? "on" : ""} onClick={() => set({ bidTimer: n })}>
@@ -214,22 +264,20 @@ export function Setup({
                 </div>
               </div>
               <p className="tiny dim" style={{ margin: 0 }}>
-                Each lot closes when the clock runs out or everyone else passes; a new bid tops the clock back up. If a few lots in a
-                row go unsold, everyone&apos;s empty slots in that section are filled with leftover players, so every team ends up complete.
+                A bid tops the clock back up. No autofill — if nobody outbids the opener, it&apos;s theirs. If the opener runs out the clock, they get it for $0.
               </p>
             </>
-          )}
-          {s.mode === "snake" && (
-          <div className="row" style={{ flexWrap: "wrap" }}>
-            <div className="label grow">Pick timer</div>
-            <div className="seg">
-              {[0, 30, 45, 60, 90, 120].map((n) => (
-                <button type="button" key={n} className={s.pickTimer === n ? "on" : ""} onClick={() => set({ pickTimer: n })}>
-                  {n ? `${n}s` : "Off"}
-                </button>
-              ))}
+          ) : (
+            <div className="opt-row">
+              <div className="opt-label">Pick timer</div>
+              <div className="seg">
+                {[0, 30, 45, 60, 90, 120].map((n) => (
+                  <button type="button" key={n} className={s.pickTimer === n ? "on" : ""} onClick={() => set({ pickTimer: n })}>
+                    {n ? `${n}s` : "Off"}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
           )}
         </div>
       </div>
