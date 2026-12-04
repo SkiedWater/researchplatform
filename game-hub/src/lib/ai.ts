@@ -6,17 +6,25 @@ import { getItem, slotFit } from "./items";
 import type { Item, JudgeResult, PanelReport, Room, TeamVerdict } from "./types";
 
 // Google AI Studio (Gemini API). Free tier friendly: one call per pool, one call per judging.
-// The "-latest" alias tracks Google's current Flash-Lite model, the cheapest/highest-quota one.
-const MODEL = () => process.env.GEMINI_MODEL || "gemini-flash-lite-latest";
+// Pinned to Gemini 3.5 Flash-Lite: free tier, fast, and "minimal" thinking by default.
+// (The "-latest" aliases can silently move to a slower model that thinks before answering.)
+const MODEL = () => process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 /** Tried in order when the main model is overloaded or out of quota. Override with GEMINI_FALLBACK_MODELS (comma list). */
 const FALLBACKS = () =>
-  (process.env.GEMINI_FALLBACK_MODELS || "gemini-flash-latest,gemini-2.5-flash-lite")
+  (process.env.GEMINI_FALLBACK_MODELS || "gemini-3.6-flash,gemini-flash-lite-latest")
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
 const KEY = () => process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || "";
 
 export const aiAvailable = () => !!KEY();
+
+/** Gemini 3.0–3.7 Flash / Flash-Lite accept thinkingLevel "minimal" (3.8+ and aliases may not). */
+const supportsMinimalThinking = (model: string) => /^gemini-3(\.[0-7])?-flash/.test(model);
+
+/** Per-request cap, and the total time ask() may spend across retries and fallbacks. */
+const REQUEST_TIMEOUT_MS = 50_000;
+const TOTAL_BUDGET_MS = 110_000;
 
 /** Converts a zod schema into the OpenAPI-subset schema Gemini's structured output takes. */
 function toGemini(s: z.ZodType): Record<string, unknown> {
@@ -37,47 +45,71 @@ function toGemini(s: z.ZodType): Record<string, unknown> {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** One structured-output request, with overload retry and model fallback. */
+/** One structured-output request, with timeouts, overload retry and model fallback. */
 async function ask<T extends z.ZodType>(opts: { system: string; prompt: string; schema: T; maxTokens: number }): Promise<z.infer<T>> {
-  const body = JSON.stringify({
-    systemInstruction: { parts: [{ text: opts.system }] },
-    contents: [{ role: "user", parts: [{ text: opts.prompt }] }],
-    generationConfig: {
-      responseMimeType: "application/json",
-      responseSchema: toGemini(opts.schema),
-      maxOutputTokens: opts.maxTokens,
-      temperature: 0.9,
-    },
-  });
+  const makeBody = (thinking: boolean) =>
+    JSON.stringify({
+      systemInstruction: { parts: [{ text: opts.system }] },
+      contents: [{ role: "user", parts: [{ text: opts.prompt }] }],
+      generationConfig: {
+        responseMimeType: "application/json",
+        responseSchema: toGemini(opts.schema),
+        maxOutputTokens: opts.maxTokens,
+        ...(thinking ? { thinkingConfig: { thinkingLevel: "minimal" } } : {}),
+      },
+    });
   // Free-tier models get "high demand" 503s and per-model quotas, so: retry the main model once,
-  // then fall through to other models (each has its own quota). At most ~4 requests, only on failure.
+  // then fall through to other models (each has its own quota). Extra requests only happen on failure.
   const models = [...new Set([MODEL(), ...FALLBACKS()])];
+  const deadline = Date.now() + TOTAL_BUDGET_MS;
+  const seen = new Set<number>(); // 0 = timeout / network error
   let res: Response | null = null;
-  let lastStatus = 0;
+  let badKey = false;
   outer: for (const model of models) {
+    let thinking = supportsMinimalThinking(model);
     const tries = model === models[0] ? 2 : 1;
     for (let attempt = 0; attempt < tries; attempt++) {
-      res = await fetch(`${process.env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com"}/v1beta/models/${model}:generateContent`, {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-goog-api-key": KEY() },
-        body,
-      });
+      const left = deadline - Date.now();
+      if (left < 5000) break outer;
+      try {
+        res = await fetch(`${process.env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com"}/v1beta/models/${model}:generateContent`, {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-goog-api-key": KEY() },
+          body: makeBody(thinking),
+          signal: AbortSignal.timeout(Math.min(REQUEST_TIMEOUT_MS, left)),
+        });
+      } catch {
+        res = null;
+        seen.add(0);
+        break; // timed out: a slow model won't get faster, try the next one
+      }
       if (res.ok) break outer;
-      lastStatus = res.status;
-      // Bad key / bad request won't be fixed by another model.
-      if (res.status === 400 || res.status === 401 || res.status === 403) break outer;
+      seen.add(res.status);
+      if (res.status === 400 && thinking) {
+        // This model may not take thinkingLevel: retry it once without.
+        thinking = false;
+        attempt--;
+        continue;
+      }
+      if (res.status === 401 || res.status === 403 || res.status === 400) {
+        const t = await res.text().catch(() => "");
+        if (/api.?key/i.test(t)) {
+          badKey = true;
+          break outer;
+        }
+        break; // this model rejected the request: try the next one
+      }
       if (res.status === 429 || res.status === 404) break; // quota or unknown model: next model
-      if (attempt + 1 < tries) await sleep(2000);
+      if (attempt + 1 < tries) await sleep(1500);
     }
   }
-  if (!res!.ok) {
-    if (lastStatus === 429) throw new Error("the free AI quota is used up for now — try again in a minute");
-    if (lastStatus === 500 || lastStatus === 503) throw new Error("Google's AI is overloaded right now — give it a few seconds and hit Generate again");
-    if (lastStatus === 400 || lastStatus === 401 || lastStatus === 403) {
-      const t = await res!.text().catch(() => "");
-      if (/api key/i.test(t)) throw new Error("the Gemini API key isn't valid — check GEMINI_API_KEY");
-    }
-    throw new Error(`the AI request failed (${lastStatus}) — try again`);
+  if (!res?.ok) {
+    console.error("gemini failed", [...seen]);
+    if (badKey) throw new Error("the Gemini API key isn't valid — check GEMINI_API_KEY");
+    if (seen.has(0) || seen.has(500) || seen.has(503))
+      throw new Error("Google's AI is slow or overloaded right now — give it a few seconds and hit Generate again");
+    if (seen.has(429)) throw new Error("the free AI quota is used up for now — try again in a minute");
+    throw new Error(`the AI request failed (${[...seen].join(", ")}) — try again`);
   }
   const json = (await res!.json()) as {
     candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[];
@@ -117,9 +149,9 @@ const PoolSchema = z.object({
 
 export async function generatePool(topic: string, slotCount: number, players: number) {
   // Smallish pools keep each call well inside free-tier token limits.
-  const count = Math.min(80, Math.max(30, Math.ceil(players * slotCount * 2.2)));
+  const count = Math.min(48, Math.max(20, Math.ceil(players * slotCount * 1.8)));
   const out = await ask({
-    maxTokens: 12000,
+    maxTokens: 7000,
     schema: PoolSchema,
     system:
       "You design draft-game pools for a party game where friends take turns drafting the best collection on a theme. " +
@@ -132,7 +164,7 @@ Build a draft pool for ${players} players who each draft ${slotCount} picks.
 2. items: exactly ${count} real, well-known entries. Spread them across all slots (at least ${Math.ceil(count / slotCount) - 2} per slot). "slot" must exactly match one slotLabel.
    - rating: 50–99, your honest quality/greatness rating. Use the full range: a few elite 93+, many in the 75–90 band, a real tail of decent-but-flawed picks under 72.
    - tags: 1–3 short sub-category tags shared by several items (era, region, brand, genre, style…) so random categories can be rolled from them.
-   - emoji: one emoji that fits. description: one punchy line (max 14 words).
+   - emoji: one emoji that fits. description: one punchy line (max 10 words).
 3. title: a catchy name for this draft. blurb: one sentence hyping it up.`,
   });
 

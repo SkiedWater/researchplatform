@@ -202,6 +202,7 @@ function setDeadline(room: Room) {
 function finishDraft(room: Room) {
   const d = room.draft!;
   room.phase = "judging";
+  room.jobAt = Date.now();
   d.deadline = null;
   if (d.auction) d.auction.lot = null;
   sys(room, "Draft complete — the judges are deliberating…");

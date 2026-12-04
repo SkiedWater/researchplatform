@@ -19,7 +19,7 @@ import {
   validateFootballPool,
   viewFor,
 } from "@/lib/engine";
-import { runGenerate, runJudge } from "@/lib/jobs";
+import { JOB_STALE_MS, rescueStuckJob, runGenerate, runJudge } from "@/lib/jobs";
 import { poolKey } from "@/lib/presets";
 import { getStore } from "@/lib/store";
 import type { Room } from "@/lib/types";
@@ -51,6 +51,10 @@ export async function GET(req: Request, ctx: RouteContext<"/api/rooms/[code]">) 
     if (room.phase === "drafting" && room.draft?.deadline && Date.now() >= room.draft.deadline) {
       room = await mutateRoom(code, (r) => tick(r));
       if (room.phase === "judging") after(() => runJudge(code));
+    }
+    // A generate/judge job that never reported back (killed or hung): unstick the room.
+    if ((room.phase === "generating" || room.phase === "judging") && Date.now() - (room.jobAt ?? room.updatedAt) > JOB_STALE_MS) {
+      room = (await rescueStuckJob(code)) ?? room;
     }
     return respond(room, viewer);
   } catch (e) {
@@ -102,6 +106,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/rooms/[code]">)
           if (r.settings.customTopic.trim().length < 2) throw new HttpError(400, "Type a topic first.");
           r.error = null;
           r.phase = "generating";
+          r.jobAt = Date.now();
           job.next = "generate";
           return;
         case "start": {
@@ -157,6 +162,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/rooms/[code]">)
           isHost(r);
           if (r.phase !== "judging" && r.phase !== "results") throw new HttpError(400, "Nothing to judge yet.");
           r.phase = "judging";
+          r.jobAt = Date.now();
           r.results = null;
           job.next = "judge";
           return;

@@ -155,6 +155,8 @@ export interface Room {
   results: JudgeResult | null;
   error: string | null;
   chat: ChatMsg[];
+  /** When the current generate/judge job started (watchdog for jobs the host platform killed). */
+  jobAt?: number | null;
 }
 
 export interface Profile {

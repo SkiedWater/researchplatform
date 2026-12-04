@@ -20,16 +20,22 @@ export async function runJudge(code: string) {
     console.error("judge failed", e);
     result = offlineJudge(room, `AI judges hit an error (${errMsg(e)}) — scored by the built-in calculator.`);
   }
+  await applyJudge(code, result);
+}
+
+async function applyJudge(code: string, result: JudgeResult) {
+  const store = getStore();
   let applied = false;
-  await mutateRoom(code, (r) => {
+  const room = await mutateRoom(code, (r) => {
     if (r.phase !== "judging") return false;
     r.results = result;
     r.phase = "results";
+    r.jobAt = null;
     applied = true;
     const w = r.members.find((m) => m.id === result.ranking[0]);
     r.chat.push({ id: crypto.randomUUID(), by: "system", text: `🏆 ${w?.name ?? "?"} wins!`, at: Date.now(), system: true });
   });
-  if (!applied) return;
+  if (!applied) return room;
   // Update win/game counts.
   await Promise.all(
     result.ranking.map(async (pid, i) => {
@@ -37,6 +43,27 @@ export async function runJudge(code: string) {
       if (p) await store.updateProfile(pid, { games: p.games + 1, wins: p.wins + (i === 0 ? 1 : 0) });
     }),
   ).catch((e) => console.error("stats update failed", e));
+  return room;
+}
+
+/** Jobs give up after ~2 min on their own; anything older was killed by the platform. */
+export const JOB_STALE_MS = 150_000;
+
+export async function rescueStuckJob(code: string) {
+  const room = await getStore().getRoom(code);
+  if (!room) return null;
+  if (room.phase === "judging" && room.draft) {
+    return applyJudge(code, offlineJudge(room, "The AI judges took too long — scored by the built-in calculator."));
+  }
+  if (room.phase === "generating") {
+    return mutateRoom(code, (r) => {
+      if (r.phase !== "generating") return false;
+      r.phase = "lobby";
+      r.jobAt = null;
+      r.error = "Building the pool took too long. Hit Generate to try again.";
+    });
+  }
+  return room;
 }
 
 export async function runGenerate(code: string) {
@@ -44,13 +71,15 @@ export async function runGenerate(code: string) {
   if (!room || room.phase !== "generating") return;
   const { customTopic, customSlots } = room.settings;
   try {
-    const players = Math.max(room.members.length, room.settings.maxPlayers || 2);
+    // Room for who's here plus a couple of late joiners, not the full max: smaller pool = faster.
+    const players = Math.max(room.members.length, Math.min(room.settings.maxPlayers || 2, room.members.length + 2));
     const pool = await generatePool(customTopic, customSlots, players);
     await mutateRoom(code, (r) => {
       if (r.phase !== "generating") return false;
       r.pool = pool.items;
       r.poolMeta = { title: pool.title, blurb: pool.blurb, slotLabels: pool.slotLabels, key: poolKey(customTopic, customSlots) };
       r.phase = "lobby";
+      r.jobAt = null;
       r.chat.push({ id: crypto.randomUUID(), by: "system", text: `✨ Pool ready: ${pool.title} (${pool.items.length} picks)`, at: Date.now(), system: true });
     });
   } catch (e) {
@@ -58,6 +87,7 @@ export async function runGenerate(code: string) {
     await mutateRoom(code, (r) => {
       if (r.phase !== "generating") return false;
       r.phase = "lobby";
+      r.jobAt = null;
       r.error = `Couldn't build that pool: ${errMsg(e)}`;
     });
   }
