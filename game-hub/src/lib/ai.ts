@@ -8,6 +8,12 @@ import type { Item, JudgeResult, PanelReport, Room, TeamVerdict } from "./types"
 // Google AI Studio (Gemini API). Free tier friendly: one call per pool, one call per judging.
 // The "-latest" alias tracks Google's current Flash-Lite model, the cheapest/highest-quota one.
 const MODEL = () => process.env.GEMINI_MODEL || "gemini-flash-lite-latest";
+/** Tried in order when the main model is overloaded or out of quota. Override with GEMINI_FALLBACK_MODELS (comma list). */
+const FALLBACKS = () =>
+  (process.env.GEMINI_FALLBACK_MODELS || "gemini-flash-latest,gemini-2.5-flash-lite")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
 const KEY = () => process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || "";
 
 export const aiAvailable = () => !!KEY();
@@ -31,7 +37,7 @@ function toGemini(s: z.ZodType): Record<string, unknown> {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** One structured-output request. Retries once on overload; 429 (quota) is surfaced. */
+/** One structured-output request, with overload retry and model fallback. */
 async function ask<T extends z.ZodType>(opts: { system: string; prompt: string; schema: T; maxTokens: number }): Promise<z.infer<T>> {
   const body = JSON.stringify({
     systemInstruction: { parts: [{ text: opts.system }] },
@@ -43,20 +49,35 @@ async function ask<T extends z.ZodType>(opts: { system: string; prompt: string; 
       temperature: 0.9,
     },
   });
+  // Free-tier models get "high demand" 503s and per-model quotas, so: retry the main model once,
+  // then fall through to other models (each has its own quota). At most ~4 requests, only on failure.
+  const models = [...new Set([MODEL(), ...FALLBACKS()])];
   let res: Response | null = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    res = await fetch(`${process.env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com"}/v1beta/models/${MODEL()}:generateContent`, {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-goog-api-key": KEY() },
-      body,
-    });
-    if (res.status !== 503 && res.status !== 500) break;
-    await sleep(2500);
+  let lastStatus = 0;
+  outer: for (const model of models) {
+    const tries = model === models[0] ? 2 : 1;
+    for (let attempt = 0; attempt < tries; attempt++) {
+      res = await fetch(`${process.env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com"}/v1beta/models/${model}:generateContent`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-goog-api-key": KEY() },
+        body,
+      });
+      if (res.ok) break outer;
+      lastStatus = res.status;
+      // Bad key / bad request won't be fixed by another model.
+      if (res.status === 400 || res.status === 401 || res.status === 403) break outer;
+      if (res.status === 429 || res.status === 404) break; // quota or unknown model: next model
+      if (attempt + 1 < tries) await sleep(2000);
+    }
   }
   if (!res!.ok) {
-    if (res!.status === 429) throw new Error("the free AI quota is used up for now — try again in a minute");
-    const t = await res!.text().catch(() => "");
-    throw new Error(`Gemini ${res!.status}: ${t.slice(0, 140)}`);
+    if (lastStatus === 429) throw new Error("the free AI quota is used up for now — try again in a minute");
+    if (lastStatus === 500 || lastStatus === 503) throw new Error("Google's AI is overloaded right now — give it a few seconds and hit Generate again");
+    if (lastStatus === 400 || lastStatus === 401 || lastStatus === 403) {
+      const t = await res!.text().catch(() => "");
+      if (/api key/i.test(t)) throw new Error("the Gemini API key isn't valid — check GEMINI_API_KEY");
+    }
+    throw new Error(`the AI request failed (${lastStatus}) — try again`);
   }
   const json = (await res!.json()) as {
     candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[];

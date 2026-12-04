@@ -37,6 +37,7 @@ To test multiplayer locally, open a second browser (or a private window) and pic
    | `SUPABASE_SERVICE_ROLE_KEY` | service_role / secret key (server only) |
    | `GEMINI_API_KEY` | your Google AI Studio key |
    | `GEMINI_MODEL` | optional, defaults to `gemini-flash-lite-latest` |
+   | `GEMINI_FALLBACK_MODELS` | optional, models tried when the main one is overloaded (default `gemini-flash-latest,gemini-2.5-flash-lite`) |
 
 4. Deploy, then send friends the `https://<your-project>.vercel.app` link.
 
