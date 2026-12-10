@@ -34,6 +34,30 @@ export function Draft({ room, me, act, now, isHost }: { room: Room; me: string; 
   const lastFeed = d.feed[d.feed.length - 1];
   const auction = room.settings.mode === "auction";
 
+  // Moving your own players between slots: tap a player, then tap the destination.
+  const [moving, setMoving] = useState<number | null>(null);
+  const mine = viewing === me && !!d.teams[me];
+  const myTeam = d.teams[me] ?? [];
+  const mySlots = d.slots[me] ?? [];
+  const moveTargets =
+    moving === null
+      ? new Set(myTeam.map((p, i) => (p ? i : -1)).filter((i) => i >= 0))
+      : new Set(
+          mySlots
+            .map((sl, i) => i)
+            .filter(
+              (i) =>
+                i !== moving &&
+                (!auction || !!myTeam[i] || slotSection(room, mySlots[i]) === slotSection(room, mySlots[moving])),
+            ),
+        );
+  const onMySlot = async (i: number) => {
+    if (moving === null) return setMoving(i);
+    const from = moving;
+    setMoving(null);
+    await run("swap", { from, to: i });
+  };
+
   const run: Run = async (a, extra) => {
     setErr(null);
     try {
@@ -65,7 +89,24 @@ export function Draft({ room, me, act, now, isHost }: { room: Room; me: string; 
               );
             })}
           </div>
-          <Pitch room={room} slots={d.slots[viewing] ?? []} picks={d.teams[viewing] ?? []} fresh={lastFeed?.by === viewing ? lastFeed.itemId : null} />
+          <Pitch
+            room={room}
+            slots={d.slots[viewing] ?? []}
+            picks={d.teams[viewing] ?? []}
+            fresh={lastFeed?.by === viewing ? lastFeed.itemId : null}
+            targets={mine ? moveTargets : undefined}
+            onSlot={mine ? onMySlot : undefined}
+          />
+          {mine && (
+            <div className="tiny dim" style={{ marginTop: 6 }}>
+              {moving === null ? "Tap one of your players to move them to another spot." : (
+                <>
+                  Now tap where {getItem(room, d.teams[me][moving]!.itemId)?.name} should go.{" "}
+                  <button className="btn ghost sm" onClick={() => setMoving(null)}>Cancel</button>
+                </>
+              )}
+            </div>
+          )}
           {auction && <Wallets room={room} me={me} memberById={memberById} />}
           <Feed room={room} memberById={memberById} />
         </div>

@@ -15,6 +15,7 @@ import {
   sanitizeSettings,
   setFormation,
   snakePick,
+  swapSlots,
   tick,
   validateFootballPool,
   viewFor,
@@ -134,6 +135,10 @@ export async function POST(req: Request, ctx: RouteContext<"/api/rooms/[code]">)
           if (r.phase !== "drafting") return;
           snakePick(r, me.id, String(body.itemId), Number(body.slot));
           if (isJudging(r)) job.next = "judge";
+          return;
+        case "swap":
+          isMember(r);
+          swapSlots(r, me.id, Number(body.from), Number(body.to));
           return;
         case "bid":
         case "pass":

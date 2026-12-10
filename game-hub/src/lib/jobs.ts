@@ -46,8 +46,8 @@ async function applyJudge(code: string, result: JudgeResult) {
   return room;
 }
 
-/** Jobs give up after ~2 min on their own; anything older was killed by the platform. */
-export const JOB_STALE_MS = 150_000;
+/** Jobs give up after ~2.7 min on their own; anything older was killed by the platform. */
+export const JOB_STALE_MS = 200_000;
 
 export async function rescueStuckJob(code: string) {
   const room = await getStore().getRoom(code);

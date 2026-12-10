@@ -278,6 +278,21 @@ function autoSnake(room: Room) {
   if (best) commitSnakePick(room, pid, best.item.id, best.slot, true);
 }
 
+/** Move one of your own picks to another slot (swapping with whatever is there). */
+export function swapSlots(room: Room, playerId: string, from: number, to: number) {
+  const d = room.draft;
+  if (room.phase !== "drafting" || !d) throw new HttpError(400, "Not drafting.");
+  const team = d.teams[playerId];
+  const slots = d.slots[playerId];
+  if (!team) throw new HttpError(403, "You're not in this draft.");
+  const ok = (i: number) => Number.isInteger(i) && i >= 0 && i < team.length;
+  if (!ok(from) || !ok(to) || from === to || !team[from]) throw new HttpError(400, "Pick a player to move.");
+  // Auction fills one section at a time, so an empty slot must stay in its section.
+  if (room.settings.mode === "auction" && !team[to] && slotSection(room, slots[from]) !== slotSection(room, slots[to]))
+    throw new HttpError(400, "In auction you can only swap with another player, or move within the same line.");
+  [team[from], team[to]] = [team[to], team[from]];
+}
+
 // ---------------------------------------------------------------- auction mode
 /** Open slot indexes of a player inside one auction section. */
 function openIn(room: Room, playerId: string, section: string) {

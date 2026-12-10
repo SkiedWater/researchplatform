@@ -23,8 +23,8 @@ export const aiAvailable = () => !!KEY();
 const supportsMinimalThinking = (model: string) => /^gemini-3(\.[0-7])?-flash/.test(model);
 
 /** Per-request cap, and the total time ask() may spend across retries and fallbacks. */
-const REQUEST_TIMEOUT_MS = 50_000;
-const TOTAL_BUDGET_MS = 110_000;
+const REQUEST_TIMEOUT_MS = 80_000;
+const TOTAL_BUDGET_MS = 160_000;
 
 /** Converts a zod schema into the OpenAPI-subset schema Gemini's structured output takes. */
 function toGemini(s: z.ZodType): Record<string, unknown> {
@@ -149,9 +149,9 @@ const PoolSchema = z.object({
 
 export async function generatePool(topic: string, slotCount: number, players: number) {
   // Smallish pools keep each call well inside free-tier token limits.
-  const count = Math.min(48, Math.max(20, Math.ceil(players * slotCount * 1.8)));
+  const count = Math.min(64, Math.max(40, Math.ceil(players * slotCount * 3)));
   const out = await ask({
-    maxTokens: 7000,
+    maxTokens: 10000,
     schema: PoolSchema,
     system:
       "You design draft-game pools for a party game where friends take turns drafting the best collection on a theme. " +
