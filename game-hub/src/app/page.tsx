@@ -1,5 +1,5 @@
 "use client";
-import { addTransitionType, startTransition, useEffect, useRef, useState, ViewTransition } from "react";
+import { addTransitionType, startTransition, useEffect, useState, ViewTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowDown, ArrowLeft, ArrowRight, Gavel, LogIn, PenTool, Plus, Smartphone, Timer, VenetianMask } from "lucide-react";
@@ -9,9 +9,7 @@ import { PRESETS } from "@/lib/presets";
 import { ProfileSetup } from "@/components/ProfileSetup";
 import { Setup } from "@/components/Setup";
 import { AVATARS, Avatar, COLORS, TopBar } from "@/components/ui";
-import { Globe } from "@/components/Globe";
-
-const LIVE = ["draft", "imposter"];
+import { PlanetPicker } from "@/components/PlanetPicker";
 
 const GAMES = [
   { id: "draft", Icon: Gavel, name: "Draft Night", live: true, text: "Draft the best team from any topic, in turns or at auction. The judges pick the winner" },
@@ -70,25 +68,6 @@ export default function Home() {
   const [editing, setEditing] = useState(false);
   const [leaders, setLeaders] = useState<Profile[]>([]);
   const [game, setGame] = useState<"draft" | "imposter">("draft");
-  const [aim, setAim] = useState("draft");
-  const grid = useRef<HTMLDivElement>(null);
-
-  // Picker keys: arrows roll the globe between games, Enter picks the one it's on.
-  useEffect(() => {
-    if (step !== "game") return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-        e.preventDefault();
-        const next = LIVE[(LIVE.indexOf(aim) + (e.key === "ArrowRight" ? 1 : LIVE.length - 1)) % LIVE.length];
-        grid.current?.querySelector<HTMLElement>(`[data-game="${next}"]`)?.focus();
-        setAim(next);
-      } else if (e.key === "Enter" && document.activeElement === document.body) {
-        grid.current?.querySelector<HTMLElement>(`[data-game="${aim}"]`)?.click();
-      }
-    };
-    addEventListener("keydown", onKey);
-    return () => removeEventListener("keydown", onKey);
-  }, [step, aim]);
 
   useEffect(() => {
     api<{ leaders: Profile[] }>("/api/leaderboard").then((r) => setLeaders(r.leaders)).catch(() => {});
@@ -219,30 +198,13 @@ export default function Home() {
           <h1 className="stage-title">
             Pick a <span className="hl">game</span>
           </h1>
-          <div className="games-grid" ref={grid}>
-            <Globe aim={aim} />
-            {GAMES.map((g) => (
-              <button
-                key={g.id}
-                style={{ animation: `fade-in 640ms var(--ease) ${120 + GAMES.indexOf(g) * 70}ms both` }}
-                className={`game-tile ${g.live ? "live" : "soon"} ${g.live && aim === g.id ? "aimed" : ""}`}
-                onMouseEnter={() => g.live && setAim(g.id)}
-                onFocus={() => g.live && setAim(g.id)}
-                data-game={g.id}
-                data-flood={g.live ? "" : undefined}
-                disabled={!g.live}
-                onClick={() => {
-                  setGame(g.id === "imposter" ? "imposter" : "draft");
-                  go(newbie ? "pfp" : "play");
-                }}
-              >
-                <g.Icon className="glyph" size={g.live ? 28 : 20} strokeWidth={1.5} />
-                {!g.live && <span className="badge violet">Soon</span>}
-                <h3>{g.name}</h3>
-                <div className="small muted">{g.text}</div>
-              </button>
-            ))}
-          </div>
+          <PlanetPicker
+            games={GAMES}
+            onPick={(id) => {
+              setGame(id === "imposter" ? "imposter" : "draft");
+              go(newbie ? "pfp" : "play");
+            }}
+          />
           {newbie && (
             <button className="btn ghost sm back" onClick={() => go("name")}>
               <ArrowLeft size={14} /> Back
@@ -496,7 +458,7 @@ function Opening({ onEnter, returning }: { onEnter: () => void; returning: boole
           Choose a topic, take turns or bid at auction, then let the judges decide who built the best team.
         </p>
         <div className="actions fade-late">
-          <button className="btn primary lg" onClick={onEnter} data-globe>
+          <button className="btn primary lg" onClick={onEnter} data-rocket>
             {returning ? "Enter" : "Get started"} <ArrowRight size={18} strokeWidth={1.5} />
           </button>
           <a className="btn ghost lg" href="#acts">How it works</a>
@@ -519,7 +481,7 @@ function Opening({ onEnter, returning }: { onEnter: () => void; returning: boole
       </section>
       <section className="closing">
         <h2>The room is yours</h2>
-        <button className="btn primary lg" onClick={onEnter} data-globe>
+        <button className="btn primary lg" onClick={onEnter} data-rocket>
           {returning ? "Enter" : "Get started"} <ArrowRight size={18} strokeWidth={1.5} />
         </button>
       </section>

@@ -646,24 +646,67 @@ body:has(.wrap[data-step="game"]) .game-tile.soon { background: rgba(0, 0, 0, 0.
   100% { transform: translateX(110vw) scale(1.6); opacity: 0.2; filter: blur(2px); }
 }
 
-/* ================================================================ the picker globe
-   Enter's arrow rolls across the screen into this globe; it then rolls to the game you aim at. */
-.games-grid { position: relative; }
-.globe { position: absolute; left: 0; top: 0; z-index: 5; pointer-events: none; transition: transform 720ms var(--ease); }
-.globe svg { display: block; overflow: visible; transition: transform 720ms var(--ease); fill: none; stroke: var(--bone); stroke-width: 1.2; stroke-opacity: 0.85; }
-.globe .globe-body { fill: var(--red-deep); stroke-opacity: 1; }
-.game-tile.live { transition: border-color var(--t-mid) var(--ease), background-color var(--t-mid) var(--ease), transform var(--t-slow) var(--ease), opacity var(--t-slow) var(--ease); }
-.game-tile.aimed { transform: scale(1.035); border-color: var(--red); z-index: 1; }
-.games-grid:has(.aimed) .game-tile.live:not(.aimed) { opacity: 0.62; }
-.game-tile.live:focus-visible { outline: none; }
+/* ================================================================ the planet picker
+   Enter's arrow swooshes in as a rocket and parks in the middle; games orbit as planets. */
+.orbit-stage { position: relative; height: clamp(420px, 58vh, 620px); margin: 8px 0 88px; }
+.orbit { position: absolute; left: 18%; right: 18%; top: 8%; bottom: 8%; border-radius: 50%; border: 1px solid var(--line); pointer-events: none; }
+.route { position: absolute; left: 0; top: 0; width: 1px; height: 1px; background: var(--red); opacity: 0.55; transform-origin: 0 0; pointer-events: none; transition: transform 420ms var(--ease), background-color var(--t-mid) var(--ease); }
 
-::view-transition-group(globe) { animation-duration: 1150ms; animation-timing-function: cubic-bezier(0.5, 0, 0.15, 1); z-index: 99; }
-::view-transition-old(globe) { animation: vt-fade-out 260ms var(--ease) both; }
-::view-transition-new(globe) { animation: globe-roll 1150ms cubic-bezier(0.5, 0, 0.15, 1) both; }
-/* arrow pressed but no picker on the other side: just drive off */
-::view-transition-old(globe):only-child { animation: vt-drive 620ms cubic-bezier(0.55, 0, 0.2, 1) both; }
-/* picker reached some other way: the globe rolls in from the left */
-::view-transition-new(globe):only-child { animation: globe-in 900ms var(--ease) 200ms both; }
+.planet { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 12px; border: 0; background: none; padding: 8px; color: var(--text); font: inherit; cursor: pointer; transition: opacity var(--t-mid) var(--ease); }
+.planet:disabled { cursor: default; }
+.planet-body { position: relative; width: var(--s); height: var(--s); border-radius: 50%; display: block;
+  background: radial-gradient(circle at 34% 30%, color-mix(in srgb, var(--red) 92%, white), var(--red-mid) 42%, var(--red-deep) 72%, var(--oxblood));
+  box-shadow: inset -10px -14px 28px rgba(0, 0, 0, 0.45);
+  transition: transform var(--t-slow) var(--ease); animation: planet-in 720ms var(--ease) var(--d, 0ms) backwards; }
+@keyframes planet-in { from { opacity: 0; transform: scale(0.6); } }
+.planet-ring { position: absolute; left: -22%; right: -22%; top: 42%; height: 18%; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--bone) 55%, transparent); transform: rotate(-16deg); pointer-events: none; }
+.planet-name { font-family: var(--font-display); font-size: clamp(22px, 2.4vw, 34px); line-height: 1; white-space: nowrap; transition: color var(--t-mid) var(--ease); }
+.planet.soon .planet-body { filter: saturate(0.35) brightness(0.55); }
+.planet.soon .planet-name { font-size: 16px; color: var(--dim); }
+.planet-soon { font-family: var(--font-mono); font-size: 11px; color: var(--dim); margin-top: -8px; }
+.planet.dim { opacity: 0.55; }
+.planet.aimed .planet-body { transform: scale(1.08); }
+.planet:focus-visible { outline: none; }
+.planet:focus-visible .planet-name { text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 1px; }
+
+.rocket { position: absolute; left: -22px; top: -36px; width: 44px; height: 72px; pointer-events: none; z-index: 3; transition: transform 420ms var(--ease); }
+.rocket.flying { transition: transform 520ms cubic-bezier(0.55, 0, 0.2, 1); }
+.rocket svg { display: block; overflow: visible; transition: transform 420ms var(--ease); }
+.rocket .hull { fill: var(--bone); }
+.rocket .fin { fill: var(--red-mid); }
+.rocket .port { fill: var(--black); stroke: var(--red); stroke-width: 1.5; }
+.rocket .flame { fill: var(--red); opacity: 0; transform-origin: 0 16px; transform: scaleY(0.4); transition: opacity var(--t-fast) var(--ease), transform var(--t-fast) var(--ease); }
+.rocket.flying .flame { opacity: 1; transform: scaleY(1.4); }
+
+.orbit-caption { position: absolute; left: 50%; bottom: -72px; transform: translateX(-50%); width: min(440px, 80%); text-align: center; display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; }
+.orbit-caption p { margin: 0; font-size: 14px; color: var(--muted); animation: fade-in 420ms var(--ease) both; }
+.orbit-caption b { font-weight: 500; color: var(--text); }
+
+/* Enter's arrow -> rocket: swoosh in from the left, overshoot a touch, settle in the middle */
+::view-transition-group(rocket) { animation: none; z-index: 99; }
+::view-transition-old(rocket) { animation: vt-fade-out 180ms var(--ease) both; }
+::view-transition-new(rocket) { animation: rocket-in 1000ms cubic-bezier(0.2, 0.7, 0.15, 1) both; }
+::view-transition-old(rocket):only-child { animation: vt-drive 620ms cubic-bezier(0.55, 0, 0.2, 1) both; }
 @keyframes vt-fade-out { to { opacity: 0; } }
-@keyframes globe-roll { 0% { transform: rotate(-720deg) scale(0.4); opacity: 0; } 12% { opacity: 1; } 100% { transform: none; } }
-@keyframes globe-in { from { transform: translateX(-60vw) rotate(-900deg); opacity: 0; } 20% { opacity: 1; } }
+@keyframes rocket-in {
+  0% { transform: translate(-48vw, 14vh) scale(0.7); opacity: 0; }
+  12% { opacity: 1; }
+  70% { transform: translate(3vw, -1vh) scale(1.05); }
+  100% { transform: none; }
+}
+
+@media (max-width: 720px) {
+  .orbit-stage { height: 520px; }
+  .orbit { left: 10%; right: 10%; }
+  .planet-name { font-size: 20px; }
+  .orbit-caption { width: 92%; }
+}
+
+/* a planet is round and sits off-centre, so it has further to grow to cover the screen */
+::view-transition-group(flood-planet) { animation: none; z-index: 100; }
+::view-transition-old(flood-planet) { animation: vt-flood-planet 1000ms var(--ease) both; }
+::view-transition-new(flood-planet) { animation: none; opacity: 0; }
+@keyframes vt-flood-planet { 0% { transform: scale(1); } 55% { transform: scale(26); opacity: 1; } 100% { transform: scale(26); opacity: 0; } }
+
+.touch-hint { display: none; }
+@media (hover: none) { .keys-hint { display: none; } .touch-hint { display: inline; } }
