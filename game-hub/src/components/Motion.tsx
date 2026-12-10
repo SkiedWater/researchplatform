@@ -3,6 +3,7 @@ import { useEffect } from "react";
 
 /**
  * Site-wide choreography, hooked into clicks so every screen gets it:
+ * - the click point becomes the origin of the liquid screen reveal
  * - an element with data-flood swells into its game colour and floods the next screen
  * - a button ending in an arrow sends the arrow driving off across the screen
  * Both ride the next view transition by naming the element just before it starts.
@@ -25,6 +26,12 @@ export function Motion() {
     const onClick = (e: MouseEvent) => {
       if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
       const t = e.target as Element | null;
+      // where the next screen spreads from (keyboard "clicks" have no pointer, so use the element)
+      const r = (t as HTMLElement | null)?.getBoundingClientRect?.();
+      const x = e.clientX || (r ? r.left + r.width / 2 : innerWidth / 2);
+      const y = e.clientY || (r ? r.top + r.height / 2 : innerHeight / 2);
+      document.documentElement.style.setProperty("--vt-x", `${((x / innerWidth) * 100).toFixed(1)}%`);
+      document.documentElement.style.setProperty("--vt-y", `${((y / innerHeight) * 100).toFixed(1)}%`);
       const flood = t?.closest<HTMLElement>("[data-flood]");
       if (flood && !flood.matches(":disabled")) {
         flood.classList.add("chosen");

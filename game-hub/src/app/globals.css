@@ -463,20 +463,19 @@ h3 { font-size: 20px; }
 /* ------------------------------------------------ view transitions between screens */
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
 ::view-transition-group(topbar) { animation-duration: 0s; }
-::view-transition-old(.step-fwd) { animation: vt-out-left 360ms var(--ease) both; }
-::view-transition-new(.step-fwd) { animation: vt-in-right 640ms var(--ease) 120ms both; }
-::view-transition-old(.step-back) { animation: vt-out-right 360ms var(--ease) both; }
-::view-transition-new(.step-back) { animation: vt-in-left 640ms var(--ease) 120ms both; }
-::view-transition-old(.curtain) { animation: vt-sink 420ms var(--ease) both; }
-::view-transition-new(.curtain) { animation: vt-lift 760ms var(--ease) 160ms both; }
-::view-transition-old(.phase) { animation: vt-sink 360ms var(--ease) both; }
-::view-transition-new(.phase) { animation: vt-lift 680ms var(--ease) 120ms both; }
-@keyframes vt-out-left { to { opacity: 0; transform: translateX(-48px); filter: blur(4px); } }
-@keyframes vt-in-right { from { opacity: 0; transform: translateX(64px); filter: blur(4px); } }
-@keyframes vt-out-right { to { opacity: 0; transform: translateX(48px); filter: blur(4px); } }
-@keyframes vt-in-left { from { opacity: 0; transform: translateX(-64px); filter: blur(4px); } }
-@keyframes vt-sink { to { opacity: 0; transform: scale(0.96); filter: blur(6px); } }
-@keyframes vt-lift { from { opacity: 0; transform: translateY(40px); } }
+/* Liquid screens: the next screen spreads out from where you clicked like ink in water,
+   while the old one sinks back and softens underneath. --vt-x/--vt-y come from Motion.tsx. */
+::view-transition-old(.step-fwd), ::view-transition-old(.step-back), ::view-transition-old(.curtain), ::view-transition-old(.phase) {
+  animation: vt-sink 620ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+::view-transition-new(.step-fwd), ::view-transition-new(.step-back), ::view-transition-new(.curtain), ::view-transition-new(.phase) {
+  animation: vt-liquid 760ms cubic-bezier(0.65, 0, 0.15, 1) both;
+}
+@keyframes vt-sink { to { opacity: 0; transform: scale(0.97); filter: blur(3px); } }
+@keyframes vt-liquid {
+  from { clip-path: circle(0% at var(--vt-x, 50%) var(--vt-y, 40%)); transform: scale(1.02); }
+  to { clip-path: circle(150% at var(--vt-x, 50%) var(--vt-y, 40%)); transform: none; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after, ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: 1ms !important; animation-delay: 0s !important; transition-duration: 1ms !important; }
@@ -644,4 +643,22 @@ body:has(.wrap[data-step="game"]) .game-tile.soon { background: rgba(0, 0, 0, 0.
   0% { transform: translateX(0) scale(1); }
   18% { transform: translateX(-10px) scale(1.15); }
   100% { transform: translateX(110vw) scale(1.6); opacity: 0.2; filter: blur(2px); }
+}
+
+/* ================================================================ liquid options
+   One highlight per segmented control / tab row that glides to the picked option
+   instead of the colour jumping between buttons. Browsers without anchor positioning
+   keep the plain background on .on. */
+@supports (anchor-name: --a) and (anchor-scope: --a) {
+  .seg, .tabs { position: relative; anchor-scope: --picked; }
+  .seg > button, .tabs > button { position: relative; z-index: 1; }
+  .seg > button.on, .tabs > button.on { anchor-name: --picked; background: transparent; }
+  .seg::before, .tabs::before {
+    content: ""; position: absolute; z-index: 0; position-anchor: --picked;
+    left: anchor(left); right: anchor(right); top: anchor(top); bottom: anchor(bottom);
+    border-radius: 6px; background: var(--bone);
+    transition: left 460ms var(--ease), right 460ms var(--ease), top 460ms var(--ease), bottom 460ms var(--ease);
+  }
+  .tabs::before { border-radius: 8px; }
+  .seg:not(:has(> button.on))::before, .tabs:not(:has(> button.on))::before { display: none; }
 }
