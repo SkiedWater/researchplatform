@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from "react";
+import { addTransitionType, startTransition, useMemo, useState, ViewTransition } from "react";
 import { CircleDot, Crown, Flame, Gavel, PenLine, Swords } from "lucide-react";
 import { FORMATIONS } from "@/lib/formations";
 import { filterOptions, filteredFootballers } from "@/lib/football";
@@ -10,6 +10,8 @@ const OPTS = filterOptions();
 const TOPIC_IDEAS = ["Pokémon", "Snacks & sweets", "Sneakers", "YouTubers", "Cartoon characters", "Cereal brands", "TV shows", "Soccer kits"];
 
 export type Tab = "hot" | "soccer" | "custom";
+const TABS: Tab[] = ["hot", "soccer", "custom"];
+const TAB_VT = { fwd: "step-fwd", back: "step-back", default: "none" };
 export const tabOf = (s: Settings): Tab => (s.topic === "football" ? "soccer" : s.preset ? "hot" : "custom");
 
 /** Create-room and lobby setup: topic tabs on top, game options underneath. */
@@ -39,6 +41,15 @@ export function Setup({
   const thing = s.topic === "football" ? "player" : "pick";
 
   function pickTab(t: Tab) {
+    if (t === tab) return;
+    // slide the panel the way the tabs read
+    startTransition(() => {
+      addTransitionType(TABS.indexOf(t) > TABS.indexOf(tab) ? "fwd" : "back");
+      applyTab(t);
+    });
+  }
+
+  function applyTab(t: Tab) {
     if (t === "soccer") set({ topic: "football", preset: "" });
     else if (t === "custom") set({ topic: "custom", preset: "", customTopic: s.preset ? "" : s.customTopic });
     else {
@@ -67,6 +78,7 @@ export function Setup({
         </div>
       )}
 
+      <ViewTransition key={tab} enter={TAB_VT} exit={TAB_VT} default="none"><div>
       {tab === "hot" && (
         <div className="setup-section">
           <div className="preset-grid">
@@ -199,6 +211,7 @@ export function Setup({
           </p>
         </div>
       )}
+      </div></ViewTransition>
 
       <div className="setup-section options">
         <div className="label" style={{ marginBottom: 10 }}>Options</div>

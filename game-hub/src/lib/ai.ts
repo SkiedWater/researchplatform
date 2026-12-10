@@ -424,3 +424,18 @@ export function offlineJudge(room: Room, note?: string): JudgeResult {
     note,
   };
 }
+
+// ------------------------------------------------------------------ imposter clue
+/** A one-to-three word nudge toward the secret word that doesn't give it away. One call per game. */
+export async function imposterClue(word: string, category: string) {
+  const out = await ask({
+    maxTokens: 200,
+    schema: z.object({ clue: z.string() }),
+    system: "You write hints for the party game Imposter. The imposter gets your hint instead of the secret word.",
+    prompt: `Secret word: "${word}" (category: ${category}).
+Give one hint of 1 to 3 words that points loosely toward it, enough to bluff with, but must NOT contain the word, part of it, or an obvious synonym.`,
+  });
+  const clue = out.clue.trim().split(/\s+/).slice(0, 3).join(" ");
+  if (!clue || clue.toLowerCase().includes(word.toLowerCase().split(" ")[0])) throw new Error("bad clue");
+  return clue;
+}

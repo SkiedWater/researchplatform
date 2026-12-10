@@ -80,7 +80,8 @@ export async function mutateRoom(code: string, fn: (room: Room) => boolean | voi
   const store = getStore();
   for (let attempt = 0; attempt < 10; attempt++) {
     const room = await store.getRoom(code);
-    if (!room) throw new HttpError(404, "Room not found. Check the code?");
+    // Imposter rooms share the table; this API only handles draft rooms.
+    if (!room || "game" in room) throw new HttpError(404, "Room not found. Check the code?");
     const before = room.version;
     if (fn(room) === false) return room;
     room.version = before + 1;

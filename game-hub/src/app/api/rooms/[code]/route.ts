@@ -47,7 +47,7 @@ export async function GET(req: Request, ctx: RouteContext<"/api/rooms/[code]">) 
       viewer = (await requirePlayer(req)).id;
     } catch {}
     let room = await getStore().getRoom(code);
-    if (!room) throw new HttpError(404, "Room not found. Check the code?");
+    if (!room || "game" in room) throw new HttpError(404, "Room not found. Check the code?");
     // Lazily apply expired pick timers.
     if (room.phase === "drafting" && room.draft?.deadline && Date.now() >= room.draft.deadline) {
       room = await mutateRoom(code, (r) => tick(r));

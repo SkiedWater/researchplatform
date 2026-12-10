@@ -1,5 +1,7 @@
 "use client";
-import { useMemo, useState } from "react";
+import { addTransitionType, startTransition, useMemo, useState, ViewTransition } from "react";
+
+const TEAM_VT = { fwd: "step-fwd", back: "step-back", default: "none" };
 import { Check, Gavel, Hand, Search, SkipForward, Wallet } from "lucide-react";
 import { useNow } from "@/lib/client";
 import { FOOTBALLERS, matchFilters } from "@/lib/football";
@@ -12,7 +14,7 @@ import { Avatar, Rating } from "./ui";
 type Act = (action: string, extra?: Record<string, unknown>) => Promise<unknown>;
 type Run = (a: string, extra?: Record<string, unknown>) => Promise<boolean>;
 
-function Timer({ deadline, total, now, lowAt = 10 }: { deadline: number | null; total: number; now: () => number; lowAt?: number }) {
+export function Timer({ deadline, total, now, lowAt = 10 }: { deadline: number | null; total: number; now: () => number; lowAt?: number }) {
   useNow(100);
   if (!deadline || !total) return null;
   const left = Math.max(0, (deadline - now()) / 1000);
@@ -85,12 +87,23 @@ export function Draft({ room, me, act, now, isHost }: { room: Room; me: string; 
             {d.order.map((pid) => {
               const m = memberById(pid);
               return (
-                <button key={pid} className={viewing === pid ? "on" : ""} onClick={() => setViewing(pid)}>
+                <button
+                  key={pid}
+                  className={viewing === pid ? "on" : ""}
+                  onClick={() =>
+                    startTransition(() => {
+                      addTransitionType(d.order.indexOf(pid) > d.order.indexOf(viewing) ? "fwd" : "back");
+                      setViewing(pid);
+                    })
+                  }
+                >
                   {m?.avatar} {pid === me ? "You" : m?.name}
                 </button>
               );
             })}
           </div>
+          <ViewTransition key={viewing} enter={TEAM_VT} exit={TEAM_VT} default="none">
+          <div>
           <Pitch
             room={room}
             slots={d.slots[viewing] ?? []}
@@ -99,6 +112,8 @@ export function Draft({ room, me, act, now, isHost }: { room: Room; me: string; 
             targets={mine ? moveTargets : undefined}
             onSlot={mine ? onMySlot : undefined}
           />
+          </div>
+          </ViewTransition>
           {mine && (
             <div className="tiny dim" style={{ marginTop: 6 }}>
               {moving === null ? "Tap one of your players to move them to another spot." : (

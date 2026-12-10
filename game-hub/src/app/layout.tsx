@@ -1,3 +1,4 @@
+import { Motion } from "@/components/Motion";
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Instrument_Serif, Noto_Color_Emoji } from "next/font/google";
 import "./globals.css";
@@ -18,7 +19,10 @@ export const viewport: Viewport = { themeColor: "#000000" };
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${geist.variable} ${mono.variable} ${serif.variable} ${emoji.variable}`}>
-      <body>{children}</body>
+      <body>
+        <Motion />
+        {children}
+      </body>
     </html>
   );
 }

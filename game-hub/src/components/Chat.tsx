@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Send } from "lucide-react";
 import type { Room } from "@/lib/types";
 
-export function Chat({ room, act, canChat }: { room: Room; act: (a: string, x?: Record<string, unknown>) => Promise<unknown>; canChat: boolean }) {
+export function Chat({ room, act, canChat }: { room: { chat: Room["chat"]; members: { id: string; name: string; color: string }[] }; act: (a: string, x?: Record<string, unknown>) => Promise<unknown>; canChat: boolean }) {
   const [text, setText] = useState("");
   const log = useRef<HTMLDivElement>(null);
   const last = room.chat[room.chat.length - 1]?.id;

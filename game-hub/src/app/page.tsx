@@ -1,7 +1,8 @@
 "use client";
 import { addTransitionType, startTransition, useEffect, useState, ViewTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowDown, ArrowLeft, ArrowRight, Gavel, LogIn, PenTool, Plus, Timer, VenetianMask } from "lucide-react";
+import Link from "next/link";
+import { ArrowDown, ArrowLeft, ArrowRight, Gavel, LogIn, PenTool, Plus, Smartphone, Timer, VenetianMask } from "lucide-react";
 import { api, saveSession, useSession } from "@/lib/client";
 import type { Profile, Settings } from "@/lib/types";
 import { PRESETS } from "@/lib/presets";
@@ -11,9 +12,9 @@ import { AVATARS, Avatar, COLORS, TopBar } from "@/components/ui";
 
 const GAMES = [
   { id: "draft", Icon: Gavel, name: "Draft Night", live: true, text: "Draft the best team from any topic, in turns or at auction. The judges pick the winner" },
+  { id: "imposter", Icon: VenetianMask, name: "Imposter", live: true, text: "One of you doesn't know the word. Pass one phone around, or play online" },
   { id: "sketchy", Icon: PenTool, name: "Sketchy", text: "Draw it, guess it, roast it" },
   { id: "trivia", Icon: Timer, name: "Trivia Race", text: "Fastest correct answer wins" },
-  { id: "imposter", Icon: VenetianMask, name: "Imposter", text: "One of you doesn't know the word" },
 ];
 
 const START_SETTINGS: Settings = {
@@ -65,6 +66,7 @@ export default function Home() {
   const [err, setErr] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [leaders, setLeaders] = useState<Profile[]>([]);
+  const [game, setGame] = useState<"draft" | "imposter">("draft");
 
   useEffect(() => {
     api<{ leaders: Profile[] }>("/api/leaderboard").then((r) => setLeaders(r.leaders)).catch(() => {});
@@ -133,10 +135,25 @@ export default function Home() {
     }
   }
 
-  function join(e: React.FormEvent) {
+  async function createImposter() {
+    setBusy(true);
+    setErr(null);
+    try {
+      const { code } = await api<{ code: string }>("/api/imposter", { body: {} });
+      router.push(`/imposter/${code}`);
+    } catch (e) {
+      setErr((e as Error).message);
+      setBusy(false);
+    }
+  }
+
+  async function join(e: React.FormEvent) {
     e.preventDefault();
     const c = code.trim().toUpperCase();
-    if (c.length >= 4) router.push(`/room/${c}`);
+    if (c.length < 4) return;
+    // One code space for both games: ask the imposter API first.
+    const imp = await api(`/api/imposter/${c}`).then(() => true, () => false);
+    router.push(imp ? `/imposter/${c}` : `/room/${c}`);
   }
 
   if (session === undefined) return <div className="wrap" />;
@@ -144,7 +161,7 @@ export default function Home() {
   const me = session?.profile;
 
   return (
-    <div className="wrap">
+    <div className="wrap" data-step={step} data-game={["play", "create", "join"].includes(step) ? game : undefined}>
       <TopBar profile={me} onEdit={() => setEditing(true)} />
       <ViewTransition key={step} enter={STEP_VT} exit={STEP_VT} default="none">
       <div>
@@ -186,8 +203,13 @@ export default function Home() {
                 key={g.id}
                 style={{ animation: `fade-in 640ms var(--ease) ${120 + GAMES.indexOf(g) * 70}ms both` }}
                 className={`game-tile ${g.live ? "live" : "soon"}`}
+                data-game={g.id}
+                data-flood={g.live ? "" : undefined}
                 disabled={!g.live}
-                onClick={() => go(newbie ? "pfp" : "play")}
+                onClick={() => {
+                  setGame(g.id === "imposter" ? "imposter" : "draft");
+                  go(newbie ? "pfp" : "play");
+                }}
               >
                 <g.Icon className="glyph" size={g.live ? 28 : 20} strokeWidth={1.5} />
                 {!g.live && <span className="badge violet">Soon</span>}
@@ -254,10 +276,29 @@ export default function Home() {
             </div>
           </div>
           <h1 className="stage-title">
-            Draft <span className="hl">Night</span>
+            {game === "imposter" ? <><span className="hl">Imposter</span></> : <>Draft <span className="hl">Night</span></>}
           </h1>
+          {game === "imposter" ? (
+            <div className="choice-grid three">
+              <Link className="choice" href="/imposter/local" data-flood>
+                <Smartphone size={34} strokeWidth={1.5} />
+                <b>One screen</b>
+                <span className="small muted">Type everyone&apos;s names, pass the phone, hold to see your card</span>
+              </Link>
+              <button className="choice" onClick={createImposter} disabled={busy} data-flood>
+                <Plus size={34} strokeWidth={1.5} />
+                <b>Online room</b>
+                <span className="small muted">Everyone on their own phone, clues and votes in the app</span>
+              </button>
+              <button className="choice" onClick={() => go("join")}>
+                <LogIn size={34} strokeWidth={1.5} />
+                <b>Join room</b>
+                <span className="small muted">Got a code? Jump in</span>
+              </button>
+            </div>
+          ) : (
           <div className="choice-grid">
-            <button className="choice" onClick={() => go("create")}>
+            <button className="choice" onClick={() => go("create")} data-flood>
               <Plus size={34} />
               <b>Create room</b>
               <span className="small muted">Pick a topic, set the rules, send the code</span>
@@ -268,6 +309,8 @@ export default function Home() {
               <span className="small muted">Got a code from a friend? Jump in</span>
             </button>
           </div>
+          )}
+          {err && step === "play" && <div className="err">{err}</div>}
           <Leaderboard leaders={leaders} />
           <button className="btn ghost sm back" onClick={() => go("game")}>
             <ArrowLeft size={14} /> Games

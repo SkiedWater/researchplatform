@@ -80,17 +80,18 @@ function supabase() {
   return sb;
 }
 
-type RoomResponse = { room: Room; serverNow: number; ai: boolean; store: "memory" | "supabase" };
+type RoomResponse<R = Room> = { room: R; serverNow: number; ai: boolean; store: "memory" | "supabase" };
 
-export function useRoom(code: string) {
-  const [data, setData] = useState<RoomResponse | null>(null);
+/** Live room state. `base` picks the game API (draft rooms by default). */
+export function useRoom<R extends { version: number; phase: string } = Room>(code: string, base = "/api/rooms") {
+  const [data, setData] = useState<RoomResponse<R> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [offset, setOffset] = useState(0);
   const versionRef = useRef(0);
   const phaseRef = useRef<string | null>(null);
   const inflight = useRef(false);
 
-  const accept = useCallback((d: RoomResponse) => {
+  const accept = useCallback((d: RoomResponse<R>) => {
     if (d.room.version < versionRef.current) return;
     versionRef.current = d.room.version;
     setOffset(d.serverNow - Date.now());
@@ -105,21 +106,21 @@ export function useRoom(code: string) {
     if (inflight.current) return;
     inflight.current = true;
     try {
-      accept(await api<RoomResponse>(`/api/rooms/${code}`));
+      accept(await api<RoomResponse<R>>(`${base}/${code}`));
     } catch (e) {
       setError((e as Error).message);
     } finally {
       inflight.current = false;
     }
-  }, [code, accept]);
+  }, [code, base, accept]);
 
   const act = useCallback(
     async (action: string, extra: Record<string, unknown> = {}) => {
-      const d = await api<RoomResponse>(`/api/rooms/${code}`, { body: { action, ...extra } });
+      const d = await api<RoomResponse<R>>(`${base}/${code}`, { body: { action, ...extra } });
       accept(d);
       return d;
     },
-    [code, accept],
+    [code, base, accept],
   );
 
   useEffect(() => {
@@ -130,7 +131,7 @@ export function useRoom(code: string) {
     // Realtime pushes changes; polling is the safety net. During the draft it runs fast so bids never feel stale.
     let slowTick = 0;
     const id = setInterval(() => {
-      const live = phaseRef.current === "drafting";
+      const live = phaseRef.current !== null && !["lobby", "results", "over"].includes(phaseRef.current);
       if (fast || live || ++slowTick % 3 === 0) if (document.visibilityState === "visible" || fast) refresh();
     }, fast ? 1000 : 1200);
     let channel: ReturnType<SupabaseClient["channel"]> | null = null;
