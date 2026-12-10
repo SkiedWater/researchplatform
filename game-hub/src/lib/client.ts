@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { startTransition, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Profile, Room } from "./types";
 
@@ -87,14 +87,18 @@ export function useRoom(code: string) {
   const [error, setError] = useState<string | null>(null);
   const [offset, setOffset] = useState(0);
   const versionRef = useRef(0);
+  const phaseRef = useRef<string | null>(null);
   const inflight = useRef(false);
 
   const accept = useCallback((d: RoomResponse) => {
     if (d.room.version < versionRef.current) return;
     versionRef.current = d.room.version;
     setOffset(d.serverNow - Date.now());
-    setData(d);
     setError(null);
+    // A phase change (lobby → draft → judging → results) animates as a view transition; ordinary updates stay instant.
+    if (phaseRef.current && phaseRef.current !== d.room.phase) startTransition(() => setData(d));
+    else setData(d);
+    phaseRef.current = d.room.phase;
   }, []);
 
   const refresh = useCallback(async () => {
@@ -123,9 +127,12 @@ export function useRoom(code: string) {
     refresh();
     const client = supabase();
     const fast = !client;
+    // Realtime pushes changes; polling is the safety net. During the draft it runs fast so bids never feel stale.
+    let slowTick = 0;
     const id = setInterval(() => {
-      if (document.visibilityState === "visible" || fast) refresh();
-    }, fast ? 1000 : 3500);
+      const live = phaseRef.current === "drafting";
+      if (fast || live || ++slowTick % 3 === 0) if (document.visibilityState === "visible" || fast) refresh();
+    }, fast ? 1000 : 1200);
     let channel: ReturnType<SupabaseClient["channel"]> | null = null;
     if (client) {
       channel = client

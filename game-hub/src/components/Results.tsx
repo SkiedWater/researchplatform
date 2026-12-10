@@ -1,7 +1,7 @@
 "use client";
 import { PRESET_BY_ID } from "@/lib/presets";
 import { useState } from "react";
-import { RotateCcw, Scale } from "lucide-react";
+import { Brain, Mic, Palette, RotateCcw, Scale, Telescope, Users } from "lucide-react";
 import { getItem } from "@/lib/items";
 import type { Room } from "@/lib/types";
 import { Avatar, Rating } from "./ui";
@@ -9,21 +9,21 @@ import { Avatar, Rating } from "./ui";
 export function Judging({ room, ai }: { room: Room; ai: boolean }) {
   const football = room.settings.topic === "football";
   const judges = football
-    ? [["🧠", "The Tactician"], ["🔭", "The Scout"], ["🎙️", "The Pundit"], ["⚖️", "Head Judge"]]
-    : [["🧐", "The Critic"], ["🎨", "The Curator"], ["📣", "The Crowd"], ["⚖️", "Head Judge"]];
+    ? ([[Brain, "The Tactician"], [Telescope, "The Scout"], [Mic, "The Pundit"], [Scale, "Head Judge"]] as const)
+    : ([[Brain, "The Critic"], [Palette, "The Curator"], [Users, "The Crowd"], [Scale, "Head Judge"]] as const);
   return (
     <div className="card judging">
-      <h2 style={{ fontSize: 30 }}>The judges are deliberating…</h2>
+      <h2 style={{ fontSize: 44 }}>The judges are out</h2>
       <p className="muted">
         {ai
-          ? "Three AI judges are scoring every team independently, then the Head Judge cross-checks them and settles disagreements."
-          : "Crunching the numbers…"}
+          ? "Three judges score every team on their own, then the head judge cross-checks them and settles disagreements"
+          : "Scoring every team"}
       </p>
       <div className="judges">
-        {judges.map(([e, n]) => (
+        {judges.map(([Icon, n]) => (
           <div className="judge-bot" key={n}>
-            <div className="face">{e}</div>
-            <div className="small" style={{ fontWeight: 700 }}>{n}</div>
+            <div className="face"><Icon size={22} strokeWidth={1.5} /></div>
+            <div className="small muted">{n}</div>
           </div>
         ))}
       </div>
@@ -35,10 +35,10 @@ export function Judging({ room, ai }: { room: Room; ai: boolean }) {
 export function Generating({ room }: { room: Room }) {
   return (
     <div className="card judging">
-      <div style={{ fontSize: 54, animation: "float 2s ease-in-out infinite" }}>✨</div>
-      <h2 style={{ fontSize: 28 }}>Building the pool…</h2>
+      <div className="lot-no mono" style={{ color: "var(--red)", fontSize: 12, marginBottom: 12 }}>Preparing the catalogue</div>
+      <h2 style={{ fontSize: 44, marginBottom: 12 }}>Building the pool</h2>
       <p className="muted">
-        The AI is putting together a draft pool for <b style={{ color: "var(--text)" }}>“{PRESET_BY_ID.get(room.settings.preset)?.title ?? room.settings.customTopic}”</b> — slots, ratings, prices, the lot.
+        The AI is putting together a draft pool for <b style={{ color: "var(--text)" }}>“{PRESET_BY_ID.get(room.settings.preset)?.title ?? room.settings.customTopic}”</b> with slots, ratings and prices
       </p>
       <div className="loading-bar" />
     </div>
@@ -55,12 +55,12 @@ export function Results({ room, me, isHost, act }: { room: Room; me: string; isH
   return (
     <div className="col" style={{ gap: 18 }}>
       <div className="podium-head">
-        <div style={{ fontSize: 50 }}>🏆</div>
+        <div className="mono" style={{ fontSize: 12, color: "var(--red)", marginBottom: 16 }}>The verdict</div>
         <h1>{r.headline}</h1>
         {winner && (
           <div className="row" style={{ justifyContent: "center", marginTop: 10 }}>
             <Avatar who={winner} />
-            <span className="display" style={{ fontSize: 20, fontWeight: 800 }}>{winner.id === me ? "You win!" : `${winner.name} wins`}</span>
+            <span className="display" style={{ fontSize: 28 }}>{winner.id === me ? "You win" : `${winner.name} wins`}</span>
           </div>
         )}
         {r.note && <div className="note" style={{ marginTop: 14, display: "inline-block" }}>{r.note}</div>}
@@ -72,11 +72,11 @@ export function Results({ room, me, isHost, act }: { room: Room; me: string; isH
           const mvp = v.mvpItemId ? getItem(room, v.mvpItemId) : null;
           return (
             <div key={v.playerId} className={`verdict ${i === 0 ? "first" : ""}`} style={{ animationDelay: `${i * 90}ms` }}>
-              <div className="place">#{i + 1}</div>
+              <div className="place">{String(i + 1).padStart(2, "0")}</div>
               <div className="row" style={{ marginBottom: 12 }}>
                 {m && <Avatar who={m} />}
                 <div>
-                  <div style={{ fontWeight: 800 }}>{m?.name}{v.playerId === me && " (you)"}</div>
+                  <div style={{ fontWeight: 500 }}>{m?.name}{v.playerId === me && " (you)"}</div>
                   <div className="small muted">“{v.teamName}”</div>
                 </div>
               </div>
@@ -99,16 +99,16 @@ export function Results({ room, me, isHost, act }: { room: Room; me: string; isH
               <p className="small" style={{ margin: "0 0 10px" }}>{v.summary}</p>
               {mvp && (
                 <div className="row small" style={{ marginBottom: 10 }}>
-                  <span className="badge gold">MVP</span> {mvp.emoji} <b>{mvp.name}</b>
+                  <span className="badge">MVP</span> {mvp.emoji} <b>{mvp.name}</b>
                 </div>
               )}
               <div className="row" style={{ alignItems: "flex-start", gap: 14, marginBottom: 10 }}>
                 <div className="grow">
-                  <div className="tiny" style={{ color: "var(--ok)", fontWeight: 700 }}>STRENGTHS</div>
+                  <div className="label">Strengths</div>
                   <ul className="bullets">{v.strengths.map((s, k) => <li key={k}>{s}</li>)}</ul>
                 </div>
                 <div className="grow">
-                  <div className="tiny" style={{ color: "var(--hot)", fontWeight: 700 }}>WEAKNESSES</div>
+                  <div className="label">Weaknesses</div>
                   <ul className="bullets">{v.weaknesses.map((s, k) => <li key={k}>{s}</li>)}</ul>
                 </div>
               </div>
@@ -121,7 +121,7 @@ export function Results({ room, me, isHost, act }: { room: Room; me: string; isH
                     const it = p ? getItem(room, p.itemId) : null;
                     return (
                       <div className="ln" key={k}>
-                        <span className="tiny dim" style={{ fontWeight: 800 }}>{s.label}</span>
+                        <span className="tiny dim mono">{s.label}</span>
                         <span>{it?.emoji} {it?.name ?? "—"}</span>
                         {it && <Rating value={it.rating} />}
                       </div>
@@ -138,7 +138,7 @@ export function Results({ room, me, isHost, act }: { room: Room; me: string; isH
         <div className="card">
           <div className="row" style={{ marginBottom: 10 }}>
             <Scale size={16} />
-            <h3 style={{ fontSize: 17 }} className="grow">How the judges scored it</h3>
+            <h3 style={{ fontSize: 24 }} className="grow">How the judges scored it</h3>
             {r.panel.length > 0 && (
               <button className="btn sm ghost" onClick={() => setShowPanel(!showPanel)}>{showPanel ? "Hide" : "Show"} panel notes</button>
             )}
@@ -157,7 +157,7 @@ export function Results({ room, me, isHost, act }: { room: Room; me: string; isH
                 <tbody>
                   {r.verdicts.map((v) => (
                     <tr key={v.playerId}>
-                      <td style={{ fontWeight: 700 }}>{member(v.playerId)?.name}</td>
+                      <td>{member(v.playerId)?.name}</td>
                       {r.panel.map((p) => {
                         const sc = p.scores.find((s) => s.playerId === v.playerId);
                         return (
@@ -167,7 +167,7 @@ export function Results({ room, me, isHost, act }: { room: Room; me: string; isH
                           </td>
                         );
                       })}
-                      <td><b style={{ color: "var(--accent-2)" }}>{v.overall.toFixed(1)}</b></td>
+                      <td><b style={{ color: "var(--red)", fontWeight: 500 }}>{v.overall.toFixed(1)}</b></td>
                     </tr>
                   ))}
                 </tbody>

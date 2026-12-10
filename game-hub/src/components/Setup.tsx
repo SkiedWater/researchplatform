@@ -1,6 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
-import { Crown, Flame, Gavel, Sparkles, Swords } from "lucide-react";
+import { CircleDot, Crown, Flame, Gavel, PenLine, Swords } from "lucide-react";
 import { FORMATIONS } from "@/lib/formations";
 import { filterOptions, filteredFootballers } from "@/lib/football";
 import { PRESETS, PRESET_BY_ID } from "@/lib/presets";
@@ -51,19 +51,19 @@ export function Setup({
     <fieldset disabled={!isHost} style={{ border: 0, padding: 0, margin: 0 }}>
       <div className="tabs" role="tablist">
         <button type="button" role="tab" className={tab === "hot" ? "on" : ""} onClick={() => pickTab("hot")}>
-          <Flame size={16} /> Hot right now
+          <Flame size={16} strokeWidth={1.5} /> Hot right now
         </button>
         <button type="button" role="tab" className={tab === "soccer" ? "on" : ""} onClick={() => pickTab("soccer")}>
-          ⚽ Soccer
+          <CircleDot size={16} strokeWidth={1.5} /> Football
         </button>
         <button type="button" role="tab" className={tab === "custom" ? "on" : ""} onClick={() => pickTab("custom")}>
-          <Sparkles size={16} /> Custom
+          <PenLine size={16} strokeWidth={1.5} /> Custom
         </button>
       </div>
 
       {tab !== "soccer" && !ai && (
         <div className="note" style={{ marginTop: 14 }}>
-          AI pools need a <b>GEMINI_API_KEY</b> on the server. Soccer works without it.
+          AI pools need a GEMINI_API_KEY on the server. Football works without it.
         </div>
       )}
 
@@ -77,13 +77,13 @@ export function Setup({
                 className={`preset ${s.preset === p.id ? "on" : ""}`}
                 onClick={() => set({ topic: "custom", preset: p.id, customTopic: p.prompt, customSlots: p.slots })}
               >
-                <span className="preset-emoji">{p.emoji}</span>
+                <span className="preset-emoji">Lot {String(PRESETS.indexOf(p) + 1).padStart(2, "0")}</span>
                 <b>{p.title}</b>
                 <span className="tiny muted">{p.blurb}</span>
               </button>
             ))}
           </div>
-          <p className="tiny dim" style={{ margin: "10px 0 0" }}>Every pool is generated fresh by the AI — no two games are the same.</p>
+          <p className="tiny dim" style={{ margin: "10px 0 0" }}>Each pool is generated fresh for your room</p>
         </div>
       )}
 
@@ -94,9 +94,9 @@ export function Setup({
             <div className="seg" style={{ marginBottom: 8 }}>
               {(
                 [
-                  ["alltime", "🏆 All-time"],
-                  ["era", "📼 Era"],
-                  ["current", "⚡ Current"],
+                  ["alltime", "All-time"],
+                  ["era", "By era"],
+                  ["current", "Current"],
                 ] as const
               ).map(([v, label]) => (
                 <button type="button" key={v} className={s.filters.scope === v ? "on" : ""} onClick={() => setF({ scope: v })}>
@@ -190,7 +190,7 @@ export function Setup({
           <div className="wrap-row" style={{ marginTop: 8 }}>
             {TOPIC_IDEAS.map((t) => (
               <button type="button" key={t} className="chip" onClick={() => set({ customTopic: t })}>
-                <Sparkles size={12} /> {t}
+                {t}
               </button>
             ))}
           </div>

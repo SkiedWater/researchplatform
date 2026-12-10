@@ -13,14 +13,16 @@ type Act = (action: string, extra?: Record<string, unknown>) => Promise<unknown>
 type Run = (a: string, extra?: Record<string, unknown>) => Promise<boolean>;
 
 function Timer({ deadline, total, now, lowAt = 10 }: { deadline: number | null; total: number; now: () => number; lowAt?: number }) {
-  useNow(250);
+  useNow(100);
   if (!deadline || !total) return null;
   const left = Math.max(0, (deadline - now()) / 1000);
+  const elapsed = Math.max(0, total - left);
   return (
-    <div className="col" style={{ gap: 4, minWidth: 90, alignItems: "flex-end" }}>
-      <div className={`timer ${left < lowAt ? "low" : ""}`}>{Math.ceil(left)}s</div>
+    <div className="col" style={{ gap: 8, minWidth: 96, alignItems: "flex-end" }}>
+      <div className={`timer ${left < lowAt ? "low" : ""}`}>{left < lowAt ? left.toFixed(1) : Math.ceil(left)}</div>
       <div className="timerbar">
-        <i style={{ width: `${Math.min(100, (left / total) * 100)}%` }} />
+        {/* keyed on the deadline so a raise restarts the drain; negative delay lines it up with the server clock */}
+        <i key={deadline} style={{ animationDuration: `${total}s`, animationDelay: `-${elapsed}s` }} />
       </div>
     </div>
   );
@@ -146,8 +148,8 @@ function SnakeBanner({
       <div className={`turn-banner ${mine ? "mine" : ""}`}>
         {tm && <Avatar who={tm} />}
         <div className="grow">
-          <div className="display" style={{ fontSize: 20, fontWeight: 800 }}>
-            {mine ? "You're on the clock!" : `${tm?.name ?? "?"} is picking…`}
+          <div className="display" style={{ fontSize: 28 }}>
+            {mine ? "You're on the clock" : `${tm?.name ?? "?"} is picking`}
           </div>
           <div className="small muted">
             Round {round} of {rounds} · pick {d.pickNo + 1} of {d.totalPicks}
@@ -256,7 +258,7 @@ function SnakePool({ room, me, run }: { room: Room; me: string; run: Run }) {
           <div className="row" style={{ marginBottom: 8 }}>
             <span style={{ fontSize: 22 }}>{sel.emoji}</span>
             <div className="grow">
-              <div style={{ fontWeight: 800 }}>{sel.name}</div>
+              <div style={{ fontWeight: 500 }}>{sel.name}</div>
               <div className="tiny muted">{sel.detail ?? sel.sub}</div>
             </div>
             <Rating value={sel.rating} />
@@ -330,14 +332,14 @@ function AuctionBanner({
     <div className={`turn-banner ${mine ? "mine" : ""}`} style={{ flexWrap: "wrap" }}>
       {opener && <Avatar who={opener} />}
       <div className="col grow" style={{ gap: 8 }}>
-        <div className="display" style={{ fontSize: 19, fontWeight: 800 }}>
+        <div className="display" style={{ fontSize: 28 }}>
           {!lot
             ? "…"
             : lot.opened
-              ? "Bidding is open!"
+              ? "Bidding is open"
               : mine
-                ? "Your turn — open the bidding or skip"
-                : `${opener?.name ?? "?"} is opening the bidding…`}
+                ? "Your lot. Open the bidding or skip"
+                : `${opener?.name ?? "?"} is opening the bidding`}
         </div>
         <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
           {a.sections.map((s, i) => (
@@ -347,12 +349,12 @@ function AuctionBanner({
           ))}
         </div>
         <div className="small muted">
-          <Gavel size={13} style={{ verticalAlign: -2 }} /> Lot {a.lotNo} · {a.sections[a.section]?.label ?? "Done"}
+          <span className="mono">Lot {String(a.lotNo).padStart(3, "0")}</span> · {a.sections[a.section]?.label ?? "Done"}
         </div>
       </div>
       {isHost && lot && (
         <button className="btn sm" onClick={() => run("skip")} title="Close this lot now: the high bidder (or the opener at $0) takes the player">
-          <SkipForward size={14} /> Sold!
+          <Gavel size={14} strokeWidth={1.5} /> Hammer down
         </button>
       )}
       <Timer deadline={lot?.endsAt ?? null} total={room.settings.bidTimer} now={now} lowAt={4} />
@@ -379,6 +381,8 @@ function AuctionLot({
   const lot = a.lot;
   const [custom, setCustom] = useState("");
   const [busy, setBusy] = useState(false);
+  // Bids show the instant you click; the server round trip confirms (or corrects) them a moment later.
+  const [optimistic, setOptimistic] = useState<{ amount: number; lotNo: number } | null>(null);
   const item = lot ? getItem(room, lot.itemId) : null;
   const last = a.last && now() - a.last.at < 6000 ? a.last : null;
   const lastItem = last ? getItem(room, last.itemId) : null;
@@ -387,10 +391,12 @@ function AuctionLot({
 
   const budget = d.budgets[me] ?? 0;
   const eligible = lot.eligible.includes(me);
-  const leading = lot.leader === me;
+  const opt = optimistic && optimistic.lotNo === lot.no && (optimistic.amount > lot.bid || !lot.opened) ? optimistic : null;
+  const shownBid = opt ? opt.amount : lot.bid;
+  const leading = opt ? true : lot.leader === me;
   const passed = lot.passed.includes(me);
-  const min = lot.opened ? lot.bid + 1 : 0;
-  const leader = lot.leader ? memberById(lot.leader) : null;
+  const min = lot.opened || opt ? shownBid + 1 : 0;
+  const leader = opt ? memberById(me) : lot.leader ? memberById(lot.leader) : null;
   const opener = memberById(lot.opener);
   const myTurn = !lot.opened && lot.opener === me;
   const skipsLeft = a.skips[me] ?? 0;
@@ -399,31 +405,43 @@ function AuctionLot({
   const quick = [...new Set([min, min + 1, min + 3, min + 5, min + 10])].filter((x) => x <= budget).slice(0, 4);
 
   async function go(action: "bid" | "pass" | "skipLot", amount?: number) {
+    if (action === "bid" && amount !== undefined) setOptimistic({ amount, lotNo: lot!.no });
     setBusy(true);
-    await run(action, { amount, lotNo: lot!.no });
-    setBusy(false);
     setCustom("");
+    await run(action, { amount, lotNo: lot!.no });
+    setOptimistic(null);
+    setBusy(false);
   }
 
   return (
     <div className="col" style={{ gap: 12 }}>
       {last && lastItem && (
-        <div className="note" style={{ animation: "slideIn .25s ease" }}>
+        <div className={`sold ${last.skipped ? "skip" : ""}`} key={last.at}>
           {last.skipped ? (
-            <>⏭️ <b>{lastItem.name}</b> was skipped</>
+            <>
+              <SkipForward size={16} strokeWidth={1.5} /> <span><b>{lastItem.name}</b> was passed over</span>
+            </>
           ) : (
             <>
-              🔨 <b>{lastItem.name}</b> sold to <b>{last.by === me ? "you" : memberById(last.by ?? "")?.name}</b> for <span className="price">${last.price}</span>
+              <Gavel size={16} strokeWidth={1.5} />
+              <span className="grow">
+                <b>{lastItem.name}</b> sold to <b>{last.by === me ? "you" : memberById(last.by ?? "")?.name}</b>
+              </span>
+              <span className="price">${last.price}</span>
             </>
           )}
         </div>
       )}
 
-      <div className="card" key={lot.no} style={{ animation: "slideIn .25s ease", borderColor: leading ? "var(--accent-2)" : undefined }}>
-        <div className="row" style={{ alignItems: "flex-start", marginBottom: 12 }}>
-          <span style={{ fontSize: 44, lineHeight: 1 }}>{item.emoji}</span>
+      <div className={`lot-card ${leading ? "leading" : ""}`} key={lot.no}>
+        <div className="row" style={{ marginBottom: 16 }}>
+          <span className="lot-no grow">Lot {String(a.lotNo).padStart(3, "0")}</span>
+          {busy && <span className="tiny dim">Sending…</span>}
+        </div>
+        <div className="row" style={{ alignItems: "flex-start", marginBottom: 24, gap: 16 }}>
+          <span className="lot-glyph">{item.emoji}</span>
           <div className="grow" style={{ minWidth: 0 }}>
-            <div className="display" style={{ fontSize: 24, fontWeight: 800 }}>{item.name}</div>
+            <div className="lot-name">{item.name}</div>
             <div className="small muted">{item.sub}</div>
             {item.detail && (
               <div
@@ -439,24 +457,24 @@ function AuctionLot({
         </div>
 
         <div className="row" style={{ alignItems: "flex-end", marginBottom: 12 }}>
-          <div className="col" style={{ gap: 2 }}>
-            <div className="tiny dim">{lot.opened ? "HIGH BID" : "OPENING BID"}</div>
-            <div className="big-score price">${lot.bid}</div>
+          <div className="col" style={{ gap: 4 }}>
+            <div className="bid-label">{lot.opened || opt ? "High bid" : "Opening bid"}</div>
+            <div key={shownBid} className={`bid-figure hit ${opt ? "pending" : ""}`}>${shownBid}</div>
           </div>
           <div className="grow small" style={{ paddingBottom: 8 }}>
             {leader ? (
-              <span className="row" style={{ gap: 6 }}>
-                <Avatar who={leader} size="sm" /> <b>{lot.leader === me ? "You" : leader.name}</b>
+              <span className="row" style={{ gap: 8 }}>
+                <Avatar who={leader} size="sm" /> <b>{leading ? "You" : leader.name}</b>
               </span>
             ) : (
               <span className="muted">
-                {lot.opener === me ? "You" : opener?.name} open{lot.opener === me ? "" : "s"} the bidding — any amount from $0
+                {lot.opener === me ? "You" : opener?.name} open{lot.opener === me ? "" : "s"} the bidding, any amount from $0
               </span>
             )}
           </div>
         </div>
 
-        <div className="row" style={{ gap: 8, flexWrap: "wrap", marginBottom: 14 }}>
+        <div className="bidders" style={{ marginBottom: 20 }}>
           {d.order.map((pid) => {
             const m = memberById(pid);
             if (!m) return null;
@@ -464,8 +482,8 @@ function AuctionLot({
             const out = lot.passed.includes(pid);
             const state = !inLot ? "doesn't need one" : pid === lot.leader ? "leading" : !lot.opened && pid === lot.opener ? "opening" : out ? "passed" : "in";
             return (
-              <span key={pid} className="badge" title={`${m.name}: ${state}`} style={{ opacity: !inLot || out ? 0.4 : 1, borderColor: pid === lot.leader ? "var(--accent-2)" : undefined }}>
-                {m.avatar} {pid === me ? "You" : m.name} · {state === "in" ? `$${d.budgets[pid]}` : state}
+              <span key={pid} className={`bidder ${state === "leading" ? "lead" : ""} ${!inLot || out ? "out" : ""}`} title={`${m.name}: ${state}`}>
+                {m.avatar} {pid === me ? "You" : m.name} <span className="mono dim">{state === "in" ? `$${d.budgets[pid]}` : state}</span>
               </span>
             );
           })}
@@ -476,12 +494,12 @@ function AuctionLot({
         ) : myTurn ? (
           <div className="col" style={{ gap: 8 }}>
             <div className="small">
-              {mySlot ? <>Goes in your <b>{mySlot.label}</b> slot. </> : null}Open at any price — if nobody outbids you, he&apos;s yours. You have <span className="price">${budget}</span>.
+              {mySlot ? <>Goes in your <b>{mySlot.label}</b> slot. </> : null}Open at any price. If nobody outbids you, the lot is yours. You have <span className="price">${budget}</span>
             </div>
             <div className="wrap-row">
               {quick.map((amt, i) => (
                 <button key={amt} className={`btn ${i === 0 ? "lime" : ""}`} disabled={busy} onClick={() => go("bid", amt)}>
-                  <Gavel size={14} /> Open ${amt}
+                  <span className="bid-btn">Open ${amt}</span>
                 </button>
               ))}
             </div>
@@ -501,12 +519,12 @@ function AuctionLot({
                 <SkipForward size={14} /> Skip ({skipsLeft} left)
               </button>
             </div>
-            {skipsLeft <= 0 && <div className="tiny dim">No skips left — you have to take this one. If the clock runs out you open at $0.</div>}
+            {skipsLeft <= 0 && <div className="tiny dim">No skips left, so this one is yours to open. If the clock runs out you open at $0</div>}
           </div>
         ) : !lot.opened ? (
           <div className="col" style={{ gap: 8 }}>
             <div className="small dim">
-              Waiting for {opener?.name} to open the bidding{eligible ? " — then you can raise" : ""}.
+              Waiting for {opener?.name} to open the bidding{eligible ? ", then you can raise" : ""}
             </div>
             {eligible && !passed && (
               <button className="btn sm ghost" style={{ alignSelf: "flex-start" }} disabled={busy} onClick={() => go("pass")}>
@@ -515,16 +533,16 @@ function AuctionLot({
             )}
           </div>
         ) : !eligible ? (
-          <div className="small dim">You don&apos;t have an open {simplePos(item.positions?.[0] ?? "")} slot in this section — sit this one out.</div>
+          <div className="small dim">You don&apos;t have an open {simplePos(item.positions?.[0] ?? "")} slot in this line, so you sit this one out</div>
         ) : leading ? (
-          <div className="badge lime" style={{ fontSize: 14, padding: "6px 12px" }}>You&apos;re winning at ${lot.bid} — hold your nerve</div>
+          <div className="badge lime" style={{ fontSize: 13, height: 32, padding: "0 12px" }}>You lead at ${shownBid}. Hold your nerve</div>
         ) : (
           <div className="col" style={{ gap: 8 }}>
             {mySlot && <div className="tiny dim">Would go in your <b>{mySlot.label}</b> slot · you have <span className="price">${budget}</span></div>}
             <div className="wrap-row">
               {quick.map((amt, i) => (
                 <button key={amt} className={`btn ${i === 0 ? "lime" : ""}`} disabled={busy} onClick={() => go("bid", amt)}>
-                  <Gavel size={14} /> ${amt}
+                  <span className="bid-btn">${amt}</span>
                 </button>
               ))}
               {!quick.length && <span className="small dim">You can&apos;t afford the next bid (${min}).</span>}
@@ -546,7 +564,7 @@ function AuctionLot({
                   <Hand size={14} /> Pass
                 </button>
               ) : (
-                <span className="tiny dim">You passed — bid to jump back in</span>
+                <span className="tiny dim">You passed. Bid to jump back in</span>
               )}
             </div>
           </div>

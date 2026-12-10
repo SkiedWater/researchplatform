@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { Crown } from "lucide-react";
 import type { Member, Profile } from "@/lib/types";
 
 export const AVATARS = ["⚽", "🦁", "🐐", "🔥", "👑", "🐺", "🦅", "🐉", "🦈", "🐯", "🦊", "🐼", "👽", "🤖", "💀", "🥷", "🧙", "🍕", "🌶️", "💎", "🚀", "🎯", "🎮", "🏆"];
@@ -7,9 +8,13 @@ export const COLORS = ["#8b6cff", "#c6ff4a", "#ff5c8a", "#3ee69a", "#ffd25a", "#
 
 export function Avatar({ who, size = "", host = false }: { who: Pick<Member, "avatar" | "color">; size?: "" | "sm" | "lg"; host?: boolean }) {
   return (
-    <div className={`avatar ${size}`} style={{ background: `${who.color}33`, boxShadow: `inset 0 0 0 1.5px ${who.color}` }}>
+    <div className={`avatar ${size}`} style={{ background: `${who.color}22`, boxShadow: `inset 0 0 0 1px ${who.color}88` }}>
       {who.avatar}
-      {host && <span className="crown">👑</span>}
+      {host && (
+        <span className="crown" title="Host">
+          <Crown size={10} strokeWidth={2} />
+        </span>
+      )}
     </div>
   );
 }
@@ -27,7 +32,7 @@ export function TopBar({ profile, onEdit }: { profile?: Profile | null; onEdit?:
   return (
     <div className="topbar">
       <Link href="/" className="brand">
-        <div className="brand-mark">🎲</div>
+        <span className="brand-mark" />
         <span className="brand-name">Draft Night</span>
       </Link>
       {profile && (

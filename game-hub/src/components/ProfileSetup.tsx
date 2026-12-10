@@ -39,7 +39,7 @@ export function ProfileSetup({ existing, onDone }: { existing?: { profile: Profi
         <div className="grow">
           <div className="label">Username</div>
           {existing ? (
-            <div className="display" style={{ fontSize: 22, fontWeight: 800 }}>{existing.profile.username}</div>
+            <div className="display" style={{ fontSize: 22, fontWeight: 500 }}>{existing.profile.username}</div>
           ) : (
             <input
               className="input"
