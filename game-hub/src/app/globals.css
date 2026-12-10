@@ -645,3 +645,25 @@ body:has(.wrap[data-step="game"]) .game-tile.soon { background: rgba(0, 0, 0, 0.
   18% { transform: translateX(-10px) scale(1.15); }
   100% { transform: translateX(110vw) scale(1.6); opacity: 0.2; filter: blur(2px); }
 }
+
+/* ================================================================ the picker globe
+   Enter's arrow rolls across the screen into this globe; it then rolls to the game you aim at. */
+.games-grid { position: relative; }
+.globe { position: absolute; left: 0; top: 0; z-index: 5; pointer-events: none; transition: transform 720ms var(--ease); }
+.globe svg { display: block; overflow: visible; transition: transform 720ms var(--ease); fill: none; stroke: var(--bone); stroke-width: 1.2; stroke-opacity: 0.85; }
+.globe .globe-body { fill: var(--red-deep); stroke-opacity: 1; }
+.game-tile.live { transition: border-color var(--t-mid) var(--ease), background-color var(--t-mid) var(--ease), transform var(--t-slow) var(--ease), opacity var(--t-slow) var(--ease); }
+.game-tile.aimed { transform: scale(1.035); border-color: var(--red); z-index: 1; }
+.games-grid:has(.aimed) .game-tile.live:not(.aimed) { opacity: 0.62; }
+.game-tile.live:focus-visible { outline: none; }
+
+::view-transition-group(globe) { animation-duration: 1150ms; animation-timing-function: cubic-bezier(0.5, 0, 0.15, 1); z-index: 99; }
+::view-transition-old(globe) { animation: vt-fade-out 260ms var(--ease) both; }
+::view-transition-new(globe) { animation: globe-roll 1150ms cubic-bezier(0.5, 0, 0.15, 1) both; }
+/* arrow pressed but no picker on the other side: just drive off */
+::view-transition-old(globe):only-child { animation: vt-drive 620ms cubic-bezier(0.55, 0, 0.2, 1) both; }
+/* picker reached some other way: the globe rolls in from the left */
+::view-transition-new(globe):only-child { animation: globe-in 900ms var(--ease) 200ms both; }
+@keyframes vt-fade-out { to { opacity: 0; } }
+@keyframes globe-roll { 0% { transform: rotate(-720deg) scale(0.4); opacity: 0; } 12% { opacity: 1; } 100% { transform: none; } }
+@keyframes globe-in { from { transform: translateX(-60vw) rotate(-900deg); opacity: 0; } 20% { opacity: 1; } }

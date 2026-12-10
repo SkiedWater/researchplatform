@@ -34,7 +34,7 @@ export function Motion() {
       // a trailing icon on a labelled button is a forward arrow ("Next →", "Deal the cards →")
       const btn = t?.closest("button, a.btn");
       const arrow = btn?.lastElementChild;
-      if (btn && arrow instanceof SVGElement && btn.textContent?.trim() && !btn.matches(":disabled")) name(arrow, "drive");
+      if (btn && arrow instanceof SVGElement && btn.textContent?.trim() && !btn.matches(":disabled")) name(arrow, btn.hasAttribute("data-globe") ? "globe" : "drive");
     };
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
