@@ -439,3 +439,30 @@ Give one hint of 1 to 3 words that points loosely toward it, enough to bluff wit
   if (!clue || clue.toLowerCase().includes(word.toLowerCase().split(" ")[0])) throw new Error("bad clue");
   return clue;
 }
+
+// ------------------------------------------------------------------ pick commentary
+/** One broadcast-style line about a pick. The tag is already decided; the AI explains it. */
+export async function pickComment(o: {
+  topic: string;
+  item: string;
+  detail: string;
+  tag: string;
+  pickNo: number;
+  player: string;
+  slot: string;
+  price?: number;
+  earlier: string[];
+}) {
+  const out = await ask({
+    maxTokens: 160,
+    schema: z.object({ line: z.string() }),
+    system:
+      "You are the live commentator for a fantasy draft between friends. One or two short sentences, max 32 words, punchy and specific, like a sports desk. No exclamation marks, no emojis, no hashtags.",
+    prompt: `Draft topic: ${o.topic}
+Pick #${o.pickNo}: ${o.player} took "${o.item}" (${o.detail}) for the ${o.slot} slot${o.price !== undefined ? ` at auction for $${o.price}` : ""}.
+Verdict tag (already decided, explain it, don't contradict it): ${o.tag}
+Picks just before: ${o.earlier.join("; ") || "none"}
+Write the commentary line.`,
+  });
+  return out.line.trim().replace(/!/g, ".").slice(0, 240);
+}

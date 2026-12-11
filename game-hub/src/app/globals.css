@@ -409,6 +409,24 @@ h3 { font-size: 20px; }
 .feed { display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow: auto; }
 .feed .f { display: flex; align-items: center; gap: 8px; font-size: 13px; min-height: 28px; animation: fade-in var(--t-mid) var(--ease) both; }
 
+/* live commentary: newest call on top, one fixed tag per pick */
+.commentary { display: flex; flex-direction: column; gap: 8px; max-height: 420px; overflow: auto; padding-right: 4px; }
+.call { padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--ink-1); display: flex; flex-direction: column; gap: 8px; animation: lot-in 520ms var(--ease) both; }
+.call:first-child { border-color: var(--line-2); }
+.call-head { display: flex; align-items: center; gap: 8px; }
+.call-head .price { margin-left: auto; }
+.call-pick { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.call-pick b { font-weight: 500; }
+.call-note { margin: 0; font-size: 14px; line-height: 1.5; color: var(--muted); animation: fade-in 520ms var(--ease) both; }
+.call-note.pending { opacity: 0.7; }
+.call-tag { font-family: var(--font-mono); font-size: 11px; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--line-2); color: var(--muted); }
+.call-tag.steal { color: #a9d8b2; border-color: rgba(143, 191, 154, 0.45); background: rgba(143, 191, 154, 0.1); }
+.call-tag.value { color: var(--ok); border-color: rgba(143, 191, 154, 0.3); }
+.call-tag.solid { color: var(--silver); }
+.call-tag.reach { color: var(--red); border-color: rgba(229, 56, 59, 0.45); background: rgba(229, 56, 59, 0.08); }
+.call-tag.opener { color: var(--bone); border-color: var(--bone); }
+.call-tag.autopick { color: var(--dim); border-style: dashed; }
+
 .teams-mini { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; }
 .team-mini { padding: 12px; border-radius: 12px; background: var(--ink-1); border: 1px solid var(--line); }
 .team-mini .ln { display: flex; gap: 6px; font-size: 12px; padding: 2px 0; color: var(--muted); }

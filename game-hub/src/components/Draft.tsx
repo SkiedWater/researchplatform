@@ -623,20 +623,29 @@ function Feed({ room, memberById }: { room: Room; memberById: (id: string) => Me
   if (!feed.length) return <div className="small dim">No picks yet.</div>;
   return (
     <div className="card tight">
-      <div className="label" style={{ marginBottom: 8 }}>Latest picks</div>
-      <div className="feed">
+      <div className="label" style={{ marginBottom: 8 }}>Commentary</div>
+      <div className="commentary">
         {feed.map((f, i) => {
           const m = memberById(f.by);
           const it = getItem(room, f.itemId);
+          const n = d.feed.length - i;
           return (
-            <div className="f" key={`${f.at}-${i}`}>
-              {m && <Avatar who={m} size="sm" />}
-              <span className="grow">
-                <b>{m?.name}</b> <span className="muted">{f.auto && room.settings.mode === "auction" ? "got" : "took"}</span> {it?.emoji} <b>{it?.name}</b>
-                <span className="tiny dim"> · {d.slots[f.by]?.[f.slot]?.label}{f.auto ? " · auto" : ""}</span>
-              </span>
-              {room.settings.mode === "auction" && f.price !== undefined && <span className="price small">${f.price}</span>}
-            </div>
+            <article className="call" key={`${f.at}-${f.itemId}`}>
+              <div className="call-head">
+                <span className="mono tiny dim">Pick {String(n).padStart(2, "0")}</span>
+                {f.tag && <span className={`call-tag ${f.tag.toLowerCase()}`}>{f.tag}</span>}
+                {room.settings.mode === "auction" && f.price !== undefined && <span className="price small">${f.price}</span>}
+              </div>
+              <div className="call-pick">
+                {m && <Avatar who={m} size="sm" />}
+                <span>
+                  <b style={{ color: m?.color }}>{m?.name}</b> <span className="dim">→</span> {it?.name}
+                  <span className="tiny dim"> · {d.slots[f.by]?.[f.slot]?.label}</span>
+                </span>
+              </div>
+              {/* keyed on the text so the AI rewrite fades in over the template line */}
+              <p key={f.note} className={`call-note ${f.ai === "pending" ? "pending" : ""}`}>{f.note}</p>
+            </article>
           );
         })}
       </div>

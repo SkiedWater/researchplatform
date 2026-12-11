@@ -89,6 +89,24 @@ export interface AuctionState {
   last: { itemId: string; by: string | null; price: number; at: number; skipped?: boolean } | null;
 }
 
+/** The same six verdicts in every draft. */
+export const PICK_TAGS = ["Opener", "Steal", "Value", "Solid", "Reach", "Autopick"] as const;
+export type PickTag = (typeof PICK_TAGS)[number];
+
+export interface FeedEntry {
+  by: string;
+  itemId: string;
+  slot: number;
+  round: number;
+  auto?: boolean;
+  price?: number;
+  at: number;
+  /** Commentary: the tag is decided by rules at pick time, the line is a template until the AI rewrites it. */
+  tag?: PickTag;
+  note?: string;
+  ai?: "pending" | "done" | "failed";
+}
+
 export interface DraftState {
   /** Each player's own slots (formations can differ). */
   slots: Record<string, Slot[]>;
@@ -99,7 +117,7 @@ export interface DraftState {
   teams: Record<string, (Pick | null)[]>;
   budgets: Record<string, number>;
   auction: AuctionState | null;
-  feed: { by: string; itemId: string; slot: number; round: number; auto?: boolean; price?: number; at: number }[];
+  feed: FeedEntry[];
 }
 
 export interface TeamVerdict {

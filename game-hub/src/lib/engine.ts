@@ -6,7 +6,7 @@ import { FOOTBALLERS, filteredFootballers, matchFilters } from "./football";
 import { FORMATIONS, canPlay, customSlots, simplePos } from "./formations";
 import { auctionSections, fitsSlot, getItem, slotFit, slotSection, SNAKE_TURN } from "./items";
 import { PRESET_BY_ID } from "./presets";
-import type { DraftState, Item, Member, Profile, Room, Settings, Slot } from "./types";
+import type { DraftState, Item, Member, PickTag, Profile, Room, Settings, Slot } from "./types";
 
 export const MAX_PLAYERS = 8;
 
@@ -213,9 +213,55 @@ function record(room: Room, playerId: string, itemId: string, slot: number, auto
   const d = room.draft!;
   const round = Math.floor(d.pickNo / d.order.length);
   d.teams[playerId][slot] = { itemId, round, auto };
-  d.feed.push({ by: playerId, itemId, slot, round, auto, price, at: Date.now() });
+  const { tag, note } = commentary(room, playerId, itemId, slot, auto, price);
+  d.feed.push({ by: playerId, itemId, slot, round, auto, price, at: Date.now(), tag, note });
   if (d.feed.length > 200) d.feed = d.feed.slice(-200);
   d.pickNo++;
+}
+
+// ---------------------------------------------------------------- pick commentary
+/**
+ * Tags a pick by comparing where it went with how it's rated.
+ * Snake: its rating rank in the whole pool vs the pick number. Auction: price paid vs its listed value.
+ */
+export function pickTag(o: { pickNo: number; players: number; rank: number; auto: boolean; price?: number; value?: number }): PickTag {
+  if (o.auto) return "Autopick";
+  if (o.pickNo === 0) return "Opener";
+  if (o.price !== undefined && o.value) {
+    const ratio = o.price / o.value;
+    if (ratio <= 0.5) return "Steal";
+    if (ratio <= 0.85) return "Value";
+    if (ratio >= 1.6) return "Reach";
+    return "Solid";
+  }
+  const expected = o.pickNo + 1;
+  // a steal needs time to slip, so never in the first round
+  if (o.pickNo >= o.players && o.rank * 2 <= expected) return "Steal";
+  if (o.rank <= expected * 0.8) return "Value";
+  if (o.rank > expected * 2 + o.players * 2) return "Reach";
+  return "Solid";
+}
+
+function commentary(room: Room, playerId: string, itemId: string, slot: number, auto: boolean, price?: number) {
+  const d = room.draft!;
+  const it = getItem(room, itemId);
+  const rank = it ? poolItems(room).filter((x) => x.rating > it.rating).length + 1 : 1;
+  const auction = room.settings.mode === "auction";
+  const tag = pickTag({ pickNo: d.pickNo, players: d.order.length, rank, auto, price: auction ? price : undefined, value: auction ? it?.price : undefined });
+  const who = room.members.find((m) => m.id === playerId)?.name ?? "Someone";
+  const name = it?.name ?? "that pick";
+  const n = d.pickNo + 1;
+  const spot = d.slots[playerId]?.[slot]?.label ?? "the team";
+  const paid = auction && price !== undefined ? ` for $${price}` : "";
+  const note: Record<PickTag, string> = {
+    Opener: `${who} opens with ${name}. The first pick sets the tone for everyone else.`,
+    Steal: auction ? `${name}${paid} is a steal. Nobody pushed the price.` : `${name} still on the board at pick ${n}. That should have gone a round earlier.`,
+    Value: auction ? `${name}${paid}, under what it's worth. Good business.` : `Good value. ${name} is rated above where it went.`,
+    Solid: `${name} fills ${spot}. Sensible, no fuss.`,
+    Reach: auction ? `${name}${paid} is an overpay. That budget could have bought more.` : `${name} at pick ${n} is early. Higher-rated options were still there.`,
+    Autopick: `The clock ran out, so ${name} went to ${who} automatically.`,
+  };
+  return { tag, note: note[tag] };
 }
 
 // ---------------------------------------------------------------- snake mode

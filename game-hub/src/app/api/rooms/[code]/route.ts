@@ -20,7 +20,7 @@ import {
   validateFootballPool,
   viewFor,
 } from "@/lib/engine";
-import { JOB_STALE_MS, rescueStuckJob, runGenerate, runJudge } from "@/lib/jobs";
+import { JOB_STALE_MS, rescueStuckJob, runCommentary, runGenerate, runJudge } from "@/lib/jobs";
 import { poolKey } from "@/lib/presets";
 import { getStore } from "@/lib/store";
 import type { Room } from "@/lib/types";
@@ -28,6 +28,8 @@ import type { Room } from "@/lib/types";
 export const maxDuration = 300;
 
 const isJudging = (r: Room) => r.phase === "judging";
+/** The newest pick still has its template line and nobody has asked the AI yet. */
+const needsCommentary = (r: Room) => aiAvailable() && !!r.draft?.feed.length && !r.draft.feed.at(-1)!.ai;
 const norm = (c: string) => c.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
 
 function respond(room: Room, viewerId: string | null) {
@@ -52,6 +54,7 @@ export async function GET(req: Request, ctx: RouteContext<"/api/rooms/[code]">) 
     if (room.phase === "drafting" && room.draft?.deadline && Date.now() >= room.draft.deadline) {
       room = await mutateRoom(code, (r) => tick(r));
       if (room.phase === "judging") after(() => runJudge(code));
+      if (needsCommentary(room)) after(() => runCommentary(code));
     }
     // A generate/judge job that never reported back (killed or hung): unstick the room.
     if ((room.phase === "generating" || room.phase === "judging") && Date.now() - (room.jobAt ?? room.updatedAt) > JOB_STALE_MS) {
@@ -184,6 +187,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/rooms/[code]">)
     });
     if (job.next === "judge") after(() => runJudge(code));
     if (job.next === "generate") after(() => runGenerate(code));
+    if (needsCommentary(room)) after(() => runCommentary(code));
     return respond(room, me.id);
   } catch (e) {
     return errorResponse(e);

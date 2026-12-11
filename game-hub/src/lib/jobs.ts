@@ -1,6 +1,7 @@
 import "server-only";
-import { aiAvailable, aiJudge, generatePool, offlineJudge } from "./ai";
+import { aiAvailable, aiJudge, generatePool, offlineJudge, pickComment } from "./ai";
 import { mutateRoom } from "./engine";
+import { getItem } from "./items";
 import { poolKey } from "./presets";
 import { getStore } from "./store";
 import type { JudgeResult } from "./types";
@@ -91,4 +92,44 @@ export async function runGenerate(code: string) {
       r.error = `Couldn't build that pool: ${errMsg(e)}`;
     });
   }
+}
+
+/** Rewrites the latest pick's template line with an AI one. Safe to call often: one caller claims each pick. */
+export async function runCommentary(code: string) {
+  if (!aiAvailable()) return;
+  let at = 0;
+  const claimed = await mutateRoom(code, (r) => {
+    const f = r.draft?.feed.at(-1);
+    if (!f || f.ai) return false;
+    f.ai = "pending";
+    at = f.at;
+  });
+  if (!at || !claimed.draft) return;
+  const d = claimed.draft;
+  const i = d.feed.findIndex((f) => f.at === at);
+  const f = d.feed[i];
+  const item = getItem(claimed, f.itemId);
+  const name = (id: string) => claimed.members.find((m) => m.id === id)?.name ?? "Someone";
+  let line: string | null = null;
+  try {
+    line = await pickComment({
+      topic: claimed.settings.topic === "football" ? "football players" : claimed.settings.customTopic,
+      item: item?.name ?? "unknown",
+      detail: [item?.sub, `rated ${item?.rating}`].filter(Boolean).join(", "),
+      tag: f.tag ?? "Solid",
+      pickNo: d.pickNo,
+      player: name(f.by),
+      slot: d.slots[f.by]?.[f.slot]?.label ?? "open",
+      price: claimed.settings.mode === "auction" ? f.price : undefined,
+      earlier: d.feed.slice(Math.max(0, i - 3), i).map((e) => `${name(e.by)}: ${getItem(claimed, e.itemId)?.name}`),
+    });
+  } catch (e) {
+    console.error("commentary failed", errMsg(e));
+  }
+  await mutateRoom(code, (r) => {
+    const e = r.draft?.feed.find((x) => x.at === at && x.itemId === f.itemId);
+    if (!e) return false;
+    e.ai = line ? "done" : "failed";
+    if (line) e.note = line;
+  });
 }
