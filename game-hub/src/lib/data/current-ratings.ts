@@ -12,7 +12,7 @@ Luis Suárez|87
 Roberto Firmino|83
 Jordan Henderson|83
 Wayne Rooney|74
-Cristiano Ronaldo|88
+Cristiano Ronaldo|93
 Kevin De Bruyne|91
 Sergio Agüero|83
 David Silva|82

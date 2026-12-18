@@ -71,7 +71,7 @@ Nemanja Vidić|CB|88|SRB|Red Star Belgrade 2000-2004;Spartak Moscow 2004-2005;Ma
 Patrice Evra|LB|86|FRA|Monaco 2002-2006;Manchester United 2006-2014;Juventus 2014-2017;Marseille 2017-2017
 Edwin van der Sar|GK|89|NED|Ajax 1990-1999;Juventus 1999-2001;Fulham 2001-2005;Manchester United 2005-2011
 Wayne Rooney|ST,CF|90|ENG|Everton 2002-2004;Manchester United 2004-2017;Everton 2017-2018;DC United 2018-2019;Derby 2020-2021
-Cristiano Ronaldo|ST,LW|96|POR|Sporting CP 2002-2003;Manchester United 2003-2009;Real Madrid 2009-2018;Juventus 2018-2021;Manchester United 2021-2022;Al Nassr 2023-2026|L
+Cristiano Ronaldo|ST,LW|97|POR|Sporting CP 2002-2003;Manchester United 2003-2009;Real Madrid 2009-2018;Juventus 2018-2021;Manchester United 2021-2022;Al Nassr 2023-2026|L
 Ruud van Nistelrooy|ST|89|NED|Heerenveen 1997-1998;PSV 1998-2001;Manchester United 2001-2006;Real Madrid 2006-2010;Hamburg 2010-2011
 Andy Cole|ST|85|ENG|Newcastle 1993-1995;Manchester United 1995-2001;Blackburn 2001-2004
 Dwight Yorke|ST|84|TRI|Aston Villa 1989-1998;Manchester United 1998-2002;Blackburn 2002-2004
