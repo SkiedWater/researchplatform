@@ -282,9 +282,10 @@ function Turn({ room, me, now, run }: { room: ImpView; me: string; now: () => nu
         >
           <input
             className="input lg"
+            name="clue" aria-label="Your clue" autoComplete="off"
             autoFocus
             maxLength={60}
-            placeholder="One word or a short phrase"
+            placeholder="One word or a short phrase…"
             value={text}
             onChange={(e) => {
               setText(e.target.value);

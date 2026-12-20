@@ -164,7 +164,7 @@ export function Setup({
               <div>
                 <div className="row" style={{ marginBottom: 5 }}>
                   <div className="tiny dim grow">Club</div>
-                  <input className="input" style={{ maxWidth: 180, padding: "5px 10px", fontSize: 13 }} placeholder="Search clubs…" value={clubQuery} onChange={(e) => setClubQuery(e.target.value)} />
+                  <input className="input" type="search" name="club-search" aria-label="Search clubs" autoComplete="off" spellCheck={false} style={{ maxWidth: 180, padding: "5px 10px", fontSize: 13 }} placeholder="Search clubs…" value={clubQuery} onChange={(e) => setClubQuery(e.target.value)} />
                 </div>
                 <div className="wrap-row chips-scroll">
                   {clubs.map(([v, n]) => (
@@ -194,6 +194,7 @@ export function Setup({
           <div className="label" style={{ marginBottom: 8 }}>Your topic</div>
           <input
             className="input"
+            name="topic" aria-label="Your topic" autoComplete="off"
             placeholder="Anything — e.g. Fast food items, Pokémon, Sneakers…"
             value={s.customTopic}
             maxLength={120}

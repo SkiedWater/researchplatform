@@ -177,8 +177,9 @@ export default function Home() {
           <form className="stage-card" onSubmit={checkName}>
             <input
               className="input xl"
+              name="username" aria-label="Username" autoComplete="username" spellCheck={false} autoCapitalize="none"
               autoFocus
-              placeholder="goat_slayer"
+              placeholder="goat_slayer…"
               value={username}
               maxLength={16}
               onChange={(e) => setUsername(e.target.value.replace(/\s/g, "_"))}
@@ -364,6 +365,7 @@ export default function Home() {
             <div className="label">Room code</div>
             <input
               className="input code xl"
+              name="room-code" aria-label="Room code" autoComplete="off" spellCheck={false} autoCapitalize="characters"
               autoFocus
               placeholder="ABCD"
               value={code}

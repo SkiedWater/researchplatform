@@ -96,6 +96,7 @@ export default function LocalImposter() {
                         <span className="mono tiny dim" style={{ width: 20 }}>{String(k + 1).padStart(2, "0")}</span>
                         <input
                           className="input"
+                          name={`player-${k + 1}`} aria-label={`Player ${k + 1} name`} autoComplete="off" spellCheck={false}
                           placeholder={`Player ${k + 1}`}
                           value={n}
                           maxLength={16}

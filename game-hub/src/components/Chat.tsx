@@ -27,7 +27,7 @@ export function Chat({ room, act, canChat }: { room: { chat: Room["chat"]; membe
   return (
     <div className="card tight">
       <div className="label" style={{ marginBottom: 8 }}>Chat</div>
-      <div className="chat-log" ref={log}>
+      <div className="chat-log" ref={log} aria-live="polite">
         {room.chat.map((c) => {
           if (c.system) return <div key={c.id} className="sys">{c.text}</div>;
           const m = room.members.find((x) => x.id === c.by);
@@ -40,7 +40,7 @@ export function Chat({ room, act, canChat }: { room: { chat: Room["chat"]; membe
       </div>
       {canChat && (
         <form onSubmit={send} className="row">
-          <input className="input" style={{ padding: "8px 12px" }} placeholder="Talk your trash…" value={text} maxLength={200} onChange={(e) => setText(e.target.value)} />
+          <input className="input" name="chat" aria-label="Chat message" autoComplete="off" style={{ padding: "8px 12px" }} placeholder="Talk your trash…" value={text} maxLength={200} onChange={(e) => setText(e.target.value)} />
           <button className="btn sm primary" aria-label="Send" style={{ padding: "9px 11px" }}>
             <Send size={15} />
           </button>

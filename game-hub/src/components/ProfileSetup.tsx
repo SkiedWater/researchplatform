@@ -43,8 +43,9 @@ export function ProfileSetup({ existing, onDone }: { existing?: { profile: Profi
           ) : (
             <input
               className="input"
+              name="username" aria-label="Username" autoComplete="username" spellCheck={false} autoCapitalize="none"
               autoFocus
-              placeholder="e.g. goat_slayer"
+              placeholder="e.g. goat_slayer…"
               value={username}
               maxLength={16}
               onChange={(e) => setUsername(e.target.value.replace(/\s/g, "_"))}

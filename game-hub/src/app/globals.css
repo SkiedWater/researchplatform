@@ -36,6 +36,7 @@
   --t-fast: 140ms;
   --t-mid: 320ms;
   --t-slow: 640ms;
+  --spring: linear(0, 0.36 8%, 0.82 20%, 1.04 32%, 1.08 40%, 1.03 52%, 0.99 66%, 1);
 
   --font-display: var(--font-serif), Georgia, serif;
   --font-body: var(--font-geist), var(--font-emoji), system-ui, sans-serif;
@@ -44,7 +45,11 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
-html { scroll-behavior: smooth; background: var(--bg); }
+html { scroll-behavior: smooth; background: var(--bg); color-scheme: dark; -webkit-tap-highlight-color: transparent; }
+html.lenis { scroll-behavior: auto; }
+@media (pointer: fine) { html { overscroll-behavior: none; } }
+button, a, input, select, textarea, label { touch-action: manipulation; }
+h1, h2, h3 { text-wrap: balance; }
 body {
   min-height: 100dvh;
   background: var(--bg);
@@ -88,7 +93,11 @@ h3 { font-size: 20px; }
   white-space: nowrap; text-decoration: none;
 }
 .btn:hover { background: var(--ink-3); border-color: rgba(245, 243, 244, 0.22); }
-.btn:active { transform: scale(0.97); }
+.btn:active { transform: scale(0.97); transition-duration: 80ms; }
+/* release springs back with a small overshoot */
+.btn { transition-timing-function: var(--ease), var(--ease), var(--ease), var(--spring), linear; }
+.btn > svg:last-child:not(:only-child) { transition: translate var(--t-mid) var(--spring); }
+.btn:hover > svg:last-child:not(:only-child) { translate: 3px 0; }
 .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
 .btn.primary { background: var(--white); border-color: var(--white); color: var(--black); }
 .btn.primary:hover { background: var(--silver); border-color: var(--silver); }
@@ -105,6 +114,7 @@ h3 { font-size: 20px; }
   background: var(--ink-1); outline: none; transition: border-color var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease);
 }
 .input:focus { border-color: var(--red); background: var(--black); }
+.input:focus-visible { box-shadow: 0 0 0 3px rgba(229, 56, 59, 0.2); }
 .input.xl { height: 64px; font-family: var(--font-display); font-size: 32px; padding: 0 20px; }
 .input.code { font-family: var(--font-mono); text-transform: uppercase; letter-spacing: 0.24em; text-align: center; font-size: 22px; }
 .input.code.xl { font-size: 36px; height: 76px; }
@@ -191,7 +201,17 @@ h3 { font-size: 20px; }
 
 @supports (animation-timeline: view()) {
   .act, .closing { animation: scroll-rise linear both; animation-timeline: view(); animation-range: entry 0% cover 35%; }
+  /* hero parallax: copy lifts away faster than the lot card as the page scrolls */
+  .opening { view-timeline: --opening; }
+  .opening-copy, .hero-lot .lot-card { animation-name: drift-out; animation-timing-function: linear; animation-fill-mode: both; animation-timeline: --opening; animation-range: exit 0% exit 100%; }
+  .opening-copy { --drift: -120px; }
+  .hero-lot .lot-card { --drift: -40px; }
 }
+@keyframes drift-out { to { translate: 0 var(--drift); opacity: 0.15; } }
+
+/* hero lot leans toward the cursor (set from Motion) */
+.hero-lot { perspective: 1200px; }
+.hero-lot .lot-card { transform: var(--tilt, none); transition: transform 700ms var(--ease); will-change: transform; }
 @keyframes scroll-rise { from { opacity: 0; transform: translateY(48px); } to { opacity: 1; transform: none; } }
 
 /* ------------------------------------------------ home wizard */

@@ -254,7 +254,7 @@ function SnakePool({ room, me, run }: { room: Room; me: string; run: Run }) {
       <div className="pool-tools">
         <div className="row grow" style={{ minWidth: 180, position: "relative" }}>
           <Search size={15} style={{ position: "absolute", left: 11, color: "var(--dim)" }} />
-          <input className="input" style={{ paddingLeft: 32 }} placeholder={football ? "Search name, club, nation, era…" : "Search…"} value={q} onChange={(e) => setQ(e.target.value)} />
+          <input className="input" type="search" name="pool-search" aria-label="Search the pool" autoComplete="off" spellCheck={false} style={{ paddingLeft: 32 }} placeholder={football ? "Search name, club, nation, era…" : "Search…"} value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
         <div className="seg">
           {groups.map((g) => (
@@ -522,6 +522,7 @@ function AuctionLot({
               <input
                 className="input"
                 style={{ maxWidth: 120 }}
+                name="bid" aria-label="Custom bid in dollars" autoComplete="off"
                 inputMode="numeric"
                 placeholder="$0+"
                 value={custom}
@@ -566,6 +567,7 @@ function AuctionLot({
               <input
                 className="input"
                 style={{ maxWidth: 120 }}
+                name="bid" aria-label="Custom bid in dollars" autoComplete="off"
                 inputMode="numeric"
                 placeholder={`$${min}+`}
                 value={custom}
@@ -624,7 +626,7 @@ function Feed({ room, memberById }: { room: Room; memberById: (id: string) => Me
   return (
     <div className="card tight">
       <div className="label" style={{ marginBottom: 8 }}>Commentary</div>
-      <div className="commentary">
+      <div className="commentary" aria-live="polite">
         {feed.map((f, i) => {
           const m = memberById(f.by);
           const it = getItem(room, f.itemId);

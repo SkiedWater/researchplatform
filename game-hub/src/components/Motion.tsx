@@ -1,4 +1,6 @@
 "use client";
+import Lenis from "lenis";
+import "lenis/dist/lenis.css";
 import { useEffect } from "react";
 
 /**
@@ -44,7 +46,29 @@ export function Motion() {
       if (btn && arrow instanceof SVGElement && btn.textContent?.trim() && !btn.matches(":disabled")) name(arrow, "drive");
     };
     document.addEventListener("click", onClick, true);
-    return () => document.removeEventListener("click", onClick, true);
+
+    // weighted, eased scrolling; lists inside the page (pool, chat, commentary) glide too
+    const lenis = new Lenis({ autoRaf: true, anchors: true, lerp: 0.09, allowNestedScroll: "smooth" });
+
+    // the hero lot leans toward the cursor, a few degrees at most
+    const fine = matchMedia("(pointer: fine) and (prefers-reduced-motion: no-preference)");
+    const onMove = (e: PointerEvent) => {
+      const card = (e.target as Element | null)?.closest<HTMLElement>(".hero-lot");
+      document.querySelectorAll<HTMLElement>(".hero-lot").forEach((el) => {
+        if (el !== card) return el.style.removeProperty("--tilt");
+        const r = el.getBoundingClientRect();
+        const x = (e.clientX - r.left) / r.width - 0.5;
+        const y = (e.clientY - r.top) / r.height - 0.5;
+        el.style.setProperty("--tilt", `rotateX(${(-y * 6).toFixed(2)}deg) rotateY(${(x * 8).toFixed(2)}deg)`);
+      });
+    };
+    if (fine.matches) document.addEventListener("pointermove", onMove, { passive: true });
+
+    return () => {
+      document.removeEventListener("click", onClick, true);
+      document.removeEventListener("pointermove", onMove);
+      lenis.destroy();
+    };
   }, []);
   return null;
 }
