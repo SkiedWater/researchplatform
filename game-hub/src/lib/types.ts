@@ -1,3 +1,4 @@
+import type { FictionSettings, FightCard } from "./fiction";
 import type { FootballFilters } from "./football";
 
 export interface Item {
@@ -33,10 +34,11 @@ export interface Member {
 }
 
 export type Phase = "lobby" | "generating" | "drafting" | "judging" | "results";
-export type Mode = "snake" | "auction";
+/** "teams" is Fiction Fight only: an auction for a squad judged on overall ratings. */
+export type Mode = "snake" | "auction" | "teams";
 
 export interface Settings {
-  topic: "football" | "custom";
+  topic: "football" | "custom" | "fiction";
   customTopic: string;
   mode: Mode;
   customSlots: number;
@@ -45,6 +47,8 @@ export interface Settings {
   /** Room size cap, 2–8. */
   maxPlayers: number;
   filters: FootballFilters;
+  /** Only set when topic is "fiction". */
+  fiction?: FictionSettings;
   budget: number;
   /** Snake: seconds per pick (0 = off). */
   pickTimer: number;
@@ -117,6 +121,8 @@ export interface DraftState {
   teams: Record<string, (Pick | null)[]>;
   budgets: Record<string, number>;
   auction: AuctionState | null;
+  /** Fiction snake: the character on the table for whoever is on the clock. */
+  roll?: { itemId: string; seen: string[]; rerolls: Record<string, number> };
   feed: FeedEntry[];
 }
 
@@ -147,6 +153,8 @@ export interface JudgeResult {
   crossCheck: string;
   finishedAt: number;
   note?: string;
+  /** Fiction Fight: the category-by-category scorecard. */
+  fight?: FightCard;
 }
 
 export interface ChatMsg {

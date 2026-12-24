@@ -2,7 +2,7 @@
 import { CATEGORY_NAMES, IMPOSTER_CATEGORIES } from "@/lib/imposter-words";
 import { IMP_TIMES, maxImposters, type ImpSettings } from "@/lib/imposter";
 
-function Toggle({ on, label, hint, onClick }: { on: boolean; label: string; hint?: string; onClick: () => void }) {
+export function Toggle({ on, label, hint, onClick }: { on: boolean; label: string; hint?: string; onClick: () => void }) {
   return (
     <button type="button" className={`toggle ${on ? "on" : ""}`} onClick={onClick} aria-pressed={on}>
       <span className="switch" />
@@ -14,7 +14,7 @@ function Toggle({ on, label, hint, onClick }: { on: boolean; label: string; hint
   );
 }
 
-function Seg<T extends number | string>({ value, options, onPick, fmt }: { value: T; options: readonly T[]; onPick: (v: T) => void; fmt?: (v: T) => string }) {
+export function Seg<T extends number | string>({ value, options, onPick, fmt }: { value: T; options: readonly T[]; onPick: (v: T) => void; fmt?: (v: T) => string }) {
   return (
     <div className="seg">
       {options.map((o) => (

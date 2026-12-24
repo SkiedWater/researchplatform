@@ -6,8 +6,10 @@ import { Check, Gavel, Hand, Search, SkipForward, Wallet } from "lucide-react";
 import { useNow } from "@/lib/client";
 import { FOOTBALLERS, matchFilters } from "@/lib/football";
 import { SECTIONS, simplePos } from "@/lib/formations";
-import { fitsSlot, getItem, slotFit, slotSection, SNAKE_TURN } from "@/lib/items";
+import { bestOpenSlot } from "@/lib/fiction";
+import { fitsSlot, getItem, isAuction, slotFit, slotSection, SNAKE_TURN } from "@/lib/items";
 import type { Item, Member, Room } from "@/lib/types";
+import { FictionLineup, RollCard } from "./Fiction";
 import { Pitch } from "./Pitch";
 import { Avatar, Rating } from "./ui";
 
@@ -36,7 +38,8 @@ export function Draft({ room, me, act, now, isHost }: { room: Room; me: string; 
   const [err, setErr] = useState<string | null>(null);
   const memberById = (id: string) => room.members.find((m) => m.id === id);
   const lastFeed = d.feed[d.feed.length - 1];
-  const auction = room.settings.mode === "auction";
+  const auction = isAuction(room.settings.mode);
+  const fiction = room.settings.topic === "fiction";
 
   // Moving your own players between slots: tap a player, then tap the destination.
   const [moving, setMoving] = useState<number | null>(null);
@@ -59,6 +62,7 @@ export function Draft({ room, me, act, now, isHost }: { room: Room; me: string; 
     if (moving === null) return setMoving(i);
     const from = moving;
     setMoving(null);
+    if (from === i) return;
     await run("swap", { from, to: i });
   };
 
@@ -104,6 +108,15 @@ export function Draft({ room, me, act, now, isHost }: { room: Room; me: string; 
           </div>
           <ViewTransition key={viewing} enter={TEAM_VT} exit={TEAM_VT} default="none">
           <div>
+          {fiction ? (
+            <FictionLineup
+              room={room}
+              playerId={viewing}
+              fresh={lastFeed?.by === viewing ? lastFeed.itemId : null}
+              moving={mine ? moving : null}
+              onSlot={mine && room.settings.mode === "auction" ? onMySlot : undefined}
+            />
+          ) : (
           <Pitch
             room={room}
             slots={d.slots[viewing] ?? []}
@@ -112,11 +125,12 @@ export function Draft({ room, me, act, now, isHost }: { room: Room; me: string; 
             targets={mine ? moveTargets : undefined}
             onSlot={mine ? onMySlot : undefined}
           />
+          )}
           </div>
           </ViewTransition>
-          {mine && (
+          {mine && (!fiction || room.settings.mode === "auction") && (
             <div className="tiny dim" style={{ marginTop: 6 }}>
-              {moving === null ? "Tap one of your players to move them to another spot." : (
+              {moving === null ? fiction ? "Tap a character, then a category, to move them. Your card locks when the last one sells" : "Tap one of your players to move them to another spot." : (
                 <>
                   Now tap where {getItem(room, d.teams[me][moving]!.itemId)?.name} should go.{" "}
                   <button className="btn ghost sm" onClick={() => setMoving(null)}>Cancel</button>
@@ -128,7 +142,7 @@ export function Draft({ room, me, act, now, isHost }: { room: Room; me: string; 
           <Feed room={room} memberById={memberById} />
         </div>
         <div className="col">
-          {auction ? <AuctionLot room={room} me={me} now={now} run={run} memberById={memberById} /> : <SnakePool room={room} me={me} run={run} />}
+          {auction ? <AuctionLot room={room} me={me} now={now} run={run} memberById={memberById} /> : d.roll ? <RollCard room={room} me={me} run={run} /> : <SnakePool room={room} me={me} run={run} />}
         </div>
       </div>
     </div>
@@ -168,7 +182,7 @@ function SnakeBanner({
           </div>
           <div className="small muted">
             Round {round} of {rounds} · pick {d.pickNo + 1} of {d.totalPicks}
-            {mine && " · choose a player, then a slot"}
+            {mine && (d.roll ? " · place this character" : " · choose a player, then a slot")}
           </div>
         </div>
         {isHost && !mine && (
@@ -356,15 +370,15 @@ function AuctionBanner({
                 ? "Your lot. Open the bidding or skip"
                 : `${opener?.name ?? "?"} is opening the bidding`}
         </div>
-        <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+        {a.sections.length > 1 && <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
           {a.sections.map((s, i) => (
             <span key={s.key} className={`badge ${i === a.section ? "lime" : i < a.section ? "" : "violet"}`} style={{ opacity: i < a.section ? 0.55 : 1 }}>
               {i < a.section && <Check size={11} />} {s.label}
             </span>
           ))}
-        </div>
+        </div>}
         <div className="small muted">
-          <span className="mono">Lot {String(a.lotNo).padStart(3, "0")}</span> · {a.sections[a.section]?.label ?? "Done"}
+          <span className="mono">Lot {String(a.lotNo).padStart(3, "0")}</span>{a.sections.length > 1 && ` · ${a.sections[a.section]?.label ?? "Done"}`}
         </div>
       </div>
       {isHost && lot && (
@@ -416,7 +430,11 @@ function AuctionLot({
   const myTurn = !lot.opened && lot.opener === me;
   const skipsLeft = a.skips[me] ?? 0;
   const sec = a.sections[a.section]?.key;
-  const mySlot = (d.slots[me] ?? []).find((sl, i) => !d.teams[me]?.[i] && slotSection(room, sl) === sec && fitsSlot(room, item, sl));
+  const fiction = room.settings.fiction;
+  const teams = room.settings.mode === "teams";
+  const mySlot = fiction
+    ? teams || !d.teams[me] ? undefined : d.slots[me][bestOpenSlot(d, me, item.id, fiction)]
+    : (d.slots[me] ?? []).find((sl, i) => !d.teams[me]?.[i] && slotSection(room, sl) === sec && fitsSlot(room, item, sl));
   const quick = [...new Set([min, min + 1, min + 3, min + 5, min + 10])].filter((x) => x <= budget).slice(0, 4);
 
   async function go(action: "bid" | "pass" | "skipLot", amount?: number) {
@@ -454,7 +472,7 @@ function AuctionLot({
           {busy && <span className="tiny dim">Sending…</span>}
         </div>
         <div className="row" style={{ alignItems: "flex-start", marginBottom: 24, gap: 16 }}>
-          <span className="lot-glyph">{item.emoji}</span>
+          {item.emoji && <span className="lot-glyph">{item.emoji}</span>}
           <div className="grow" style={{ minWidth: 0 }}>
             <div className="lot-name">{item.name}</div>
             <div className="small muted">{item.sub}</div>
@@ -468,7 +486,7 @@ function AuctionLot({
               </div>
             )}
           </div>
-          <Rating value={item.rating} />
+          {(!fiction || teams) && <Rating value={item.rating} />}
         </div>
 
         <div className="row" style={{ alignItems: "flex-end", marginBottom: 12 }}>
@@ -549,7 +567,7 @@ function AuctionLot({
             )}
           </div>
         ) : !eligible ? (
-          <div className="small dim">You don&apos;t have an open {simplePos(item.positions?.[0] ?? "")} slot in this line, so you sit this one out</div>
+          <div className="small dim">{fiction ? "Your line-up is full, so you sit this one out" : <>You don&apos;t have an open {simplePos(item.positions?.[0] ?? "")} slot in this line, so you sit this one out</>}</div>
         ) : leading ? (
           <div className="badge lime" style={{ fontSize: 13, height: 32, padding: "0 12px" }}>You lead at ${shownBid}. Hold your nerve</div>
         ) : (
@@ -636,7 +654,7 @@ function Feed({ room, memberById }: { room: Room; memberById: (id: string) => Me
               <div className="call-head">
                 <span className="mono tiny dim">Pick {String(n).padStart(2, "0")}</span>
                 {f.tag && <span className={`call-tag ${f.tag.toLowerCase()}`}>{f.tag}</span>}
-                {room.settings.mode === "auction" && f.price !== undefined && <span className="price small">${f.price}</span>}
+                {isAuction(room.settings.mode) && f.price !== undefined && <span className="price small">${f.price}</span>}
               </div>
               <div className="call-pick">
                 {m && <Avatar who={m} size="sm" />}

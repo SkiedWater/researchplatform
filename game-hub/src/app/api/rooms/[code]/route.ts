@@ -11,6 +11,7 @@ import {
   join,
   leave,
   mutateRoom,
+  reroll,
   resetToLobby,
   sanitizeSettings,
   setFormation,
@@ -126,7 +127,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/rooms/[code]">)
             beginDraft(r);
             return;
           }
-          validateFootballPool(r);
+          if (r.settings.topic === "football") validateFootballPool(r);
           r.pool = [];
           r.poolMeta = null;
           beginDraft(r);
@@ -138,6 +139,13 @@ export async function POST(req: Request, ctx: RouteContext<"/api/rooms/[code]">)
           if (r.phase !== "drafting") return;
           snakePick(r, me.id, String(body.itemId), Number(body.slot));
           if (isJudging(r)) job.next = "judge";
+          return;
+        case "reroll":
+          isMember(r);
+          tick(r);
+          if (isJudging(r)) job.next = "judge";
+          if (r.phase !== "drafting") return;
+          reroll(r, me.id);
           return;
         case "swap":
           isMember(r);

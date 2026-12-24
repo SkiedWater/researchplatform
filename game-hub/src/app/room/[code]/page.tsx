@@ -6,7 +6,9 @@ import { useRoom, useSession } from "@/lib/client";
 import type { Room, Settings } from "@/lib/types";
 import { PRESET_BY_ID, poolKey } from "@/lib/presets";
 import { ProfileSetup } from "@/components/ProfileSetup";
+import { FictionSetup } from "@/components/Fiction";
 import { FormationPicker, Setup } from "@/components/Setup";
+import { poolLabel } from "@/lib/fiction";
 import { Draft } from "@/components/Draft";
 import { Generating, Judging, Results } from "@/components/Results";
 import { Chat } from "@/components/Chat";
@@ -110,11 +112,12 @@ export default function RoomPage() {
   const sr = shownRoom!;
   const preset = PRESET_BY_ID.get(sr.settings.preset);
   const aiTopic = sr.settings.topic === "custom";
+  const fiction = sr.settings.fiction;
   const poolReady = !aiTopic || (sr.pool.length > 0 && sr.poolMeta?.key === poolKey(sr.settings.customTopic, sr.settings.customSlots));
 
   return (
     <ViewTransition enter="curtain" exit="curtain" default="none">
-    <div className="wrap">
+    <div className="wrap" data-game={fiction ? "fiction" : undefined}>
       <TopBar profile={session.profile} onEdit={() => setEditing(true)} />
       <div className="room-head">
         <button className="code-pill" onClick={copy} title="Copy invite link">
@@ -124,9 +127,9 @@ export default function RoomPage() {
           <Copy size={14} /> {copied ? "Link copied" : "Copy invite link"}
         </button>
         <span className="badge violet">
-          {sr.settings.topic === "football" ? "Football" : preset ? preset.title : sr.poolMeta?.title || sr.settings.customTopic || "Custom topic"}
+          {fiction ? poolLabel(fiction.verses) : sr.settings.topic === "football" ? "Football" : preset ? preset.title : sr.poolMeta?.title || sr.settings.customTopic || "Custom topic"}
         </span>
-        <span className="badge">{sr.settings.mode === "snake" ? "Snake draft" : `Auction · $${sr.settings.budget}`}</span>
+        <span className="badge">{sr.settings.mode === "snake" ? "Snake draft" : `${sr.settings.mode === "teams" ? "Teams" : "Auction"} · $${sr.settings.budget}`}</span>
         <div className="grow" />
         {data?.store === "memory" && <span className="tiny dim" title="Rooms live in server memory — fine locally, use Supabase online">local mode</span>}
         {isMember && (sr.phase === "lobby" || sr.phase === "results") && (
@@ -172,7 +175,11 @@ export default function RoomPage() {
                   </button>
                 )}
               </div>
-              <Setup settings={sr.settings} members={sr.members.length} isHost={isHost} onChange={changeSettings} ai={!!data?.ai} />
+              {fiction ? (
+                <FictionSetup settings={sr.settings} members={sr.members.length} isHost={isHost} onChange={changeSettings} ai={!!data?.ai} />
+              ) : (
+                <Setup settings={sr.settings} members={sr.members.length} isHost={isHost} onChange={changeSettings} ai={!!data?.ai} />
+              )}
             </div>
           )}
           {sr.phase === "lobby" && isMember && sr.settings.topic === "football" && (

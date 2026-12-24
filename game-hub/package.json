@@ -6,7 +6,8 @@
     "dev": "next dev -p 3100 --webpack",
     "build": "next build --webpack",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "node --experimental-transform-types --no-warnings --test src/lib/fiction.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.110.0",

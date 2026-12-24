@@ -1,7 +1,11 @@
 // Shared (client + server) helpers for resolving item ids and computing team stats.
 import { FOOTBALLER_BY_ID, footballerToItem, ratingMode, type RatingMode } from "./football";
 import { SECTIONS, canPlay, positionFit, sectionOf } from "./formations";
-import type { Item, Room, Slot } from "./types";
+import { fighterItem } from "./fiction";
+import type { Item, Mode, Room, Slot } from "./types";
+
+/** Live bidding: the auction and the teams mode. */
+export const isAuction = (mode: Mode) => mode !== "snake";
 
 const fbCache = new Map<string, Item>();
 
@@ -19,6 +23,7 @@ export function footballItem(id: string, mode: RatingMode = "peak"): Item | null
 
 export function getItem(room: Pick<Room, "settings" | "pool">, id: string): Item | null {
   if (room.settings.topic === "football") return footballItem(id, ratingMode(room.settings.filters));
+  if (room.settings.topic === "fiction") return fighterItem(id, room.settings.fiction!);
   return room.pool.find((p) => p.id === id) ?? null;
 }
 
@@ -51,11 +56,13 @@ type RoomLike = Pick<Room, "settings" | "poolMeta">;
 
 /** Auction sections in order. Football: GK → DEF → MID → ATT. Custom: one per slot label. */
 export function auctionSections(room: RoomLike) {
+  if (room.settings.topic === "fiction") return [{ key: "all", label: "Fighters" }];
   if (room.settings.topic === "football") return SECTIONS.map((s) => ({ key: s.key as string, label: s.label as string }));
   return [...new Set(room.poolMeta?.slotLabels ?? [])].map((l) => ({ key: l.toLowerCase(), label: l }));
 }
 
 export function slotSection(room: RoomLike, slot: Slot) {
+  if (room.settings.topic === "fiction") return "all";
   return room.settings.topic === "football" ? sectionOf(slot.role) : slot.label.toLowerCase();
 }
 

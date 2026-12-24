@@ -2,16 +2,19 @@
 import { addTransitionType, startTransition, useEffect, useState, ViewTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowDown, ArrowLeft, ArrowRight, Gavel, LogIn, PenTool, Plus, Smartphone, Timer, VenetianMask } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, Gavel, LogIn, PenTool, Plus, Smartphone, Swords, Timer, VenetianMask } from "lucide-react";
 import { api, saveSession, useSession } from "@/lib/client";
 import type { Profile, Settings } from "@/lib/types";
 import { PRESETS } from "@/lib/presets";
 import { ProfileSetup } from "@/components/ProfileSetup";
+import { FictionSetup } from "@/components/Fiction";
 import { Setup } from "@/components/Setup";
+import { FICTION_DEFAULTS } from "@/lib/fiction";
 import { AVATARS, Avatar, COLORS, TopBar } from "@/components/ui";
 
 const GAMES = [
   { id: "draft", Icon: Gavel, name: "Draft Night", live: true, text: "Draft the best team from any topic, in turns or at auction. The judges pick the winner" },
+  { id: "fiction", Icon: Swords, name: "Fiction Fight", live: true, text: "Naruto, Marvel, DC and more. Put each character where they'd win" },
   { id: "imposter", Icon: VenetianMask, name: "Imposter", live: true, text: "One of you doesn't know the word. Pass one phone around, or play online" },
   { id: "sketchy", Icon: PenTool, name: "Sketchy", text: "Draw it, guess it, roast it" },
   { id: "trivia", Icon: Timer, name: "Trivia Race", text: "Fastest correct answer wins" },
@@ -30,6 +33,10 @@ const START_SETTINGS: Settings = {
   bidTimer: 12,
 };
 
+const DRAFT_START: Settings = { ...START_SETTINGS, preset: PRESETS[0].id, customTopic: PRESETS[0].prompt, customSlots: PRESETS[0].slots };
+const FICTION_START: Settings = { ...START_SETTINGS, topic: "fiction", fiction: FICTION_DEFAULTS };
+
+type Game = "draft" | "imposter" | "fiction";
 type Step = "intro" | "name" | "game" | "pfp" | "play" | "create" | "join";
 const ORDER: Step[] = ["intro", "name", "game", "pfp", "play", "create", "join"];
 // Each step slides in from the side it was reached from; anything else (route changes) gets the curtain.
@@ -54,19 +61,14 @@ export default function Home() {
   const [username, setUsername] = useState("");
   const [avatar, setAvatar] = useState(AVATARS[0]);
   const [color, setColor] = useState(COLORS[0]);
-  const [settings, setSettings] = useState<Settings>(() => ({
-    ...structuredClone(START_SETTINGS),
-    preset: PRESETS[0].id,
-    customTopic: PRESETS[0].prompt,
-    customSlots: PRESETS[0].slots,
-  }));
+  const [settings, setSettings] = useState<Settings>(DRAFT_START);
   const [ai, setAi] = useState(true);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [leaders, setLeaders] = useState<Profile[]>([]);
-  const [game, setGame] = useState<"draft" | "imposter">("draft");
+  const [game, setGame] = useState<Game>("draft");
 
   useEffect(() => {
     api<{ leaders: Profile[] }>("/api/leaderboard").then((r) => setLeaders(r.leaders)).catch(() => {});
@@ -208,7 +210,8 @@ export default function Home() {
                 data-flood={g.live ? "" : undefined}
                 disabled={!g.live}
                 onClick={() => {
-                  setGame(g.id === "imposter" ? "imposter" : "draft");
+                  if (g.id !== game) setSettings(g.id === "fiction" ? FICTION_START : DRAFT_START);
+                  setGame(g.id as Game);
                   go(newbie ? "pfp" : "play");
                 }}
               >
@@ -277,7 +280,7 @@ export default function Home() {
             </div>
           </div>
           <h1 className="stage-title">
-            {game === "imposter" ? <><span className="hl">Imposter</span></> : <>Draft <span className="hl">Night</span></>}
+            {game === "imposter" ? <><span className="hl">Imposter</span></> : game === "fiction" ? <>Fiction <span className="hl">Fight</span></> : <>Draft <span className="hl">Night</span></>}
           </h1>
           {game === "imposter" ? (
             <div className="choice-grid three">
@@ -302,7 +305,7 @@ export default function Home() {
             <button className="choice" onClick={() => go("create")} data-flood>
               <Plus size={34} />
               <b>Create room</b>
-              <span className="small muted">Pick a topic, set the rules, send the code</span>
+              <span className="small muted">{game === "fiction" ? "Pick the verses" : "Pick a topic"}, set the rules, send the code</span>
             </button>
             <button className="choice" onClick={() => go("join")}>
               <LogIn size={34} />
@@ -331,7 +334,11 @@ export default function Home() {
             <div style={{ width: 70 }} />
           </div>
           <div className="card">
-            <Setup settings={settings} members={1} isHost onChange={setSettings} ai={ai} />
+            {game === "fiction" ? (
+              <FictionSetup settings={settings} members={1} isHost onChange={setSettings} ai={ai} />
+            ) : (
+              <Setup settings={settings} members={1} isHost onChange={setSettings} ai={ai} />
+            )}
             {err && <div className="err" style={{ marginTop: 12 }}>{err}</div>}
             <button
               className="btn primary lg block"

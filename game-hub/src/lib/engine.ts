@@ -4,7 +4,8 @@ import { HttpError } from "./auth";
 import { getStore } from "./store";
 import { FOOTBALLERS, filteredFootballers, matchFilters } from "./football";
 import { FORMATIONS, canPlay, customSlots, simplePos } from "./formations";
-import { auctionSections, fitsSlot, getItem, slotFit, slotSection, SNAKE_TURN } from "./items";
+import { bestOpenSlot, fictionSlots, fighterPool, sanitizeFiction, slotValue } from "./fiction";
+import { auctionSections, fitsSlot, getItem, isAuction, slotFit, slotSection, SNAKE_TURN } from "./items";
 import { PRESET_BY_ID } from "./presets";
 import type { DraftState, Item, Member, PickTag, Profile, Room, Settings, Slot } from "./types";
 
@@ -98,12 +99,14 @@ export function sanitizeSettings(input: Partial<Settings>, cur: Settings): Setti
   const preset = s.topic === "custom" ? PRESET_BY_ID.get(String(s.preset ?? "")) : undefined;
   const strArr = (v: unknown, max = 40) =>
     Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, max) : [];
+  const topic = s.topic === "custom" || s.topic === "fiction" ? s.topic : "football";
   return {
-    topic: s.topic === "custom" ? "custom" : "football",
+    topic,
+    fiction: topic === "fiction" ? sanitizeFiction(s.fiction) : undefined,
     customTopic: preset ? preset.prompt : String(s.customTopic ?? "").slice(0, 120),
     preset: preset?.id ?? "",
     maxPlayers: Math.min(MAX_PLAYERS, Math.max(2, Math.round(Number(s.maxPlayers) || MAX_PLAYERS))),
-    mode: s.mode === "auction" ? "auction" : "snake",
+    mode: s.mode === "teams" && topic === "fiction" ? "teams" : s.mode === "auction" ? "auction" : "snake",
     customSlots: Math.min(11, Math.max(3, Math.round(Number(s.customSlots) || 6))),
     filters: {
       scope: s.filters?.scope === "era" || s.filters?.scope === "current" ? s.filters.scope : "alltime",
@@ -132,6 +135,7 @@ const formationOf = (m: Member | undefined) => (m?.formation && FORMATIONS[m.for
 
 function slotsFor(room: Room, playerId: string): Slot[] {
   if (room.settings.topic === "football") return FORMATIONS[formationOf(room.members.find((m) => m.id === playerId))];
+  if (room.settings.topic === "fiction") return fictionSlots(room.settings.fiction!, room.settings.mode === "teams");
   return customSlots(room.poolMeta?.slotLabels ?? []);
 }
 
@@ -176,7 +180,8 @@ export function beginDraft(room: Room) {
   room.phase = "drafting";
   room.results = null;
   room.error = null;
-  if (room.settings.mode === "auction") {
+  const skips = room.settings.fiction?.rerolls ?? AUCTION_SKIPS;
+  if (isAuction(room.settings.mode)) {
     draft.auction = {
       section: 0,
       sections: auctionSections(room),
@@ -184,12 +189,16 @@ export function beginDraft(room: Room) {
       lotNo: 0,
       seen: [],
       turn: 0,
-      skips: Object.fromEntries(order.map((id) => [id, AUCTION_SKIPS])),
+      skips: Object.fromEntries(order.map((id) => [id, skips])),
       last: null,
     };
-    sys(room, `Auction started — $${room.settings.budget} each. Take turns opening the bidding; ${AUCTION_SKIPS} skips each`);
+    sys(room, `Auction started — $${room.settings.budget} each. Take turns opening the bidding; ${skips} skips each`);
     nextLot(room);
   } else {
+    if (room.settings.topic === "fiction") {
+      draft.roll = { itemId: "", seen: [], rerolls: Object.fromEntries(order.map((id) => [id, skips])) };
+      rollFighter(room);
+    }
     setDeadline(room);
     sys(room, `Snake draft started — ${Math.round(draft.totalPicks / order.length)} picks each`);
   }
@@ -242,12 +251,20 @@ export function pickTag(o: { pickNo: number; players: number; rank: number; auto
   return "Solid";
 }
 
+/** Fiction snake: tags a placement by the number it puts on the board. */
+const placementTag = (worth: number, pickNo: number, auto: boolean): PickTag =>
+  auto ? "Autopick" : pickNo === 0 ? "Opener" : worth >= 93 ? "Steal" : worth >= 80 ? "Value" : worth >= 60 ? "Solid" : "Reach";
+
 function commentary(room: Room, playerId: string, itemId: string, slot: number, auto: boolean, price?: number) {
   const d = room.draft!;
   const it = getItem(room, itemId);
   const rank = it ? poolItems(room).filter((x) => x.rating > it.rating).length + 1 : 1;
-  const auction = room.settings.mode === "auction";
-  const tag = pickTag({ pickNo: d.pickNo, players: d.order.length, rank, auto, price: auction ? price : undefined, value: auction ? it?.price : undefined });
+  const auction = isAuction(room.settings.mode);
+  const worth = room.settings.topic === "fiction" && !auction ? slotValue(itemId, d.slots[playerId][slot], room.settings.fiction!) : null;
+  const tag =
+    worth !== null
+      ? placementTag(worth, d.pickNo, auto)
+      : pickTag({ pickNo: d.pickNo, players: d.order.length, rank, auto, price: auction ? price : undefined, value: auction ? it?.price : undefined });
   const who = room.members.find((m) => m.id === playerId)?.name ?? "Someone";
   const name = it?.name ?? "that pick";
   const n = d.pickNo + 1;
@@ -261,6 +278,14 @@ function commentary(room: Room, playerId: string, itemId: string, slot: number, 
     Reach: auction ? `${name}${paid} is an overpay. That budget could have bought more.` : `${name} at pick ${n} is early. Higher-rated options were still there.`,
     Autopick: `The clock ran out, so ${name} went to ${who} automatically.`,
   };
+  // Characters are dealt at random, so the call is about where they were put, not how early they went.
+  if (worth !== null) {
+    note.Opener = `${who} opens with ${name} at ${spot}, worth ${worth}.`;
+    note.Steal = `${name} at ${spot} for ${worth}. Good luck beating that.`;
+    note.Value = `${name} brings ${worth} to ${spot}. Smart spot.`;
+    note.Solid = `${name} fills ${spot} with ${worth}. Beatable, but it holds.`;
+    note.Reach = `${name} at ${spot} is only worth ${worth}. That one could cost the category.`;
+  }
   return { tag, note: note[tag] };
 }
 
@@ -276,6 +301,7 @@ function poolItems(room: Room): Item[] {
     return filteredFootballers(room.settings.filters)
       .map((f) => getItem(room, f.id))
       .filter((x): x is Item => !!x);
+  if (room.settings.topic === "fiction") return fighterPool(room.settings.fiction!).map((f) => getItem(room, f.id)!);
   return room.pool;
 }
 
@@ -297,14 +323,44 @@ function bestAutoPick(room: Room, playerId: string, candidates: Item[]) {
 function commitSnakePick(room: Room, playerId: string, itemId: string, slot: number, auto = false) {
   record(room, playerId, itemId, slot, auto);
   if (room.draft!.pickNo >= room.draft!.totalPicks) finishDraft(room);
-  else setDeadline(room);
+  else {
+    if (room.draft!.roll) rollFighter(room);
+    setDeadline(room);
+  }
+}
+
+// ---- fiction snake: characters are dealt, not chosen
+const owns = (room: Room, playerId: string, itemId: string) => room.draft!.teams[playerId].some((p) => p?.itemId === itemId);
+
+/** Deals a random unused character to whoever is on the clock. Small pools recycle: first the passed ones, then ones on other teams. */
+function rollFighter(room: Room) {
+  const d = room.draft!;
+  const roll = d.roll!;
+  const pid = SNAKE_TURN(d.order, d.pickNo);
+  const taken = takenIds(room);
+  const mine = fighterPool(room.settings.fiction!).filter((f) => !owns(room, pid, f.id) && f.id !== roll.itemId);
+  const free = mine.filter((f) => !taken.has(f.id));
+  const fresh = free.filter((f) => !roll.seen.includes(f.id));
+  roll.itemId = randomOf(fresh.length ? fresh : free.length ? free : mine).id;
+  roll.seen.push(roll.itemId);
+}
+
+export function reroll(room: Room, playerId: string) {
+  const d = room.draft;
+  if (room.phase !== "drafting" || !d?.roll) throw new HttpError(400, "Nothing to reroll.");
+  if (SNAKE_TURN(d.order, d.pickNo) !== playerId) throw new HttpError(403, "Not your turn.");
+  if (!d.roll.rerolls[playerId]) throw new HttpError(400, "No rerolls left. Place this one.");
+  d.roll.rerolls[playerId]--;
+  rollFighter(room);
 }
 
 export function snakePick(room: Room, playerId: string, itemId: string, slot: number) {
   const d = room.draft;
   if (room.phase !== "drafting" || !d || room.settings.mode !== "snake") throw new HttpError(400, "Not drafting.");
   if (SNAKE_TURN(d.order, d.pickNo) !== playerId) throw new HttpError(403, "Not your turn.");
-  if (takenIds(room).has(itemId)) throw new HttpError(409, "Already taken — pick someone else.");
+  if (d.roll) {
+    if (d.roll.itemId !== itemId) throw new HttpError(409, "That character is no longer on the table.");
+  } else if (takenIds(room).has(itemId)) throw new HttpError(409, "Already taken — pick someone else.");
   const item = getItem(room, itemId);
   if (!item) throw new HttpError(400, "Unknown pick.");
   if (room.settings.topic === "football") {
@@ -320,6 +376,7 @@ export function snakePick(room: Room, playerId: string, itemId: string, slot: nu
 function autoSnake(room: Room) {
   const d = room.draft!;
   const pid = SNAKE_TURN(d.order, d.pickNo);
+  if (d.roll) return commitSnakePick(room, pid, d.roll.itemId, bestOpenSlot(d, pid, d.roll.itemId, room.settings.fiction!), true);
   const taken = takenIds(room);
   const best = bestAutoPick(room, pid, poolItems(room).filter((i) => !taken.has(i.id)));
   if (best) commitSnakePick(room, pid, best.item.id, best.slot, true);
@@ -329,13 +386,14 @@ function autoSnake(room: Room) {
 export function swapSlots(room: Room, playerId: string, from: number, to: number) {
   const d = room.draft;
   if (room.phase !== "drafting" || !d) throw new HttpError(400, "Not drafting.");
+  if (d.roll) throw new HttpError(400, "Placements are final in this mode.");
   const team = d.teams[playerId];
   const slots = d.slots[playerId];
   if (!team) throw new HttpError(403, "You're not in this draft.");
   const ok = (i: number) => Number.isInteger(i) && i >= 0 && i < team.length;
   if (!ok(from) || !ok(to) || from === to || !team[from]) throw new HttpError(400, "Pick a player to move.");
   // Auction fills one section at a time, so an empty slot must stay in its section.
-  if (room.settings.mode === "auction" && !team[to] && slotSection(room, slots[from]) !== slotSection(room, slots[to]))
+  if (isAuction(room.settings.mode) && !team[to] && slotSection(room, slots[from]) !== slotSection(room, slots[to]))
     throw new HttpError(400, "In auction you can only swap with another player, or move within the same line.");
   [team[from], team[to]] = [team[to], team[from]];
 }
@@ -351,6 +409,7 @@ function openIn(room: Room, playerId: string, section: string) {
 
 /** Best open slot in the current section for this item: natural position first. */
 function slotForItem(room: Room, playerId: string, item: Item, section: string) {
+  if (room.settings.topic === "fiction") return owns(room, playerId, item.id) ? -1 : bestOpenSlot(room.draft!, playerId, item.id, room.settings.fiction!);
   const open = openIn(room, playerId, section).filter(({ sl }) => fitsSlot(room, item, sl));
   if (!open.length) return -1;
   const natural = open.find(({ sl }) => item.positions?.[0] && simplePos(item.positions[0]) === simplePos(sl.role));
@@ -390,6 +449,8 @@ function candidatesFor(room: Room, opener: string, section: string) {
       .map((f) => getItem(room, f.id)!)
       .filter(fits);
   if (!c.length) c = pool.filter((it) => !taken.has(it.id));
+  // Small fiction pools: the same character can fight for two different teams.
+  if (!c.length && room.settings.topic === "fiction") c = pool.filter((it) => !owns(room, opener, it.id));
   return c.sort((x, y) => y.rating - x.rating);
 }
 
@@ -400,7 +461,9 @@ function putUp(room: Room, opener: string, section: string) {
   const cands = candidatesFor(room, opener, section);
   if (!cands.length) return finishDraft(room);
   // Favour the better half so lots are worth fighting over.
-  const item = randomOf(cands.slice(0, Math.max(1, Math.ceil(cands.length / 2))));
+  // (Fiction deals from everyone: a weak fighter can still own one category.)
+  const share = room.settings.topic === "fiction" ? 1 : 0.5;
+  const item = randomOf(cands.slice(0, Math.max(1, Math.ceil(cands.length * share))));
   const eligible = d.order.filter((pid) => pid === opener || slotForItem(room, pid, item, section) >= 0);
   a.seen.push(item.id);
   a.lotNo++;
@@ -482,7 +545,7 @@ function expireLot(room: Room) {
 
 function liveLot(room: Room, lotNo: unknown) {
   const d = room.draft;
-  if (room.phase !== "drafting" || !d?.auction?.lot || room.settings.mode !== "auction") throw new HttpError(400, "No lot open.");
+  if (room.phase !== "drafting" || !d?.auction?.lot) throw new HttpError(400, "No lot open.");
   // Stale click from a previous lot — ignore instead of bidding on the wrong player.
   if (lotNo !== undefined && Number(lotNo) !== d.auction.lot.no) throw new HttpError(409, "That lot just closed.");
   return d.auction.lot;

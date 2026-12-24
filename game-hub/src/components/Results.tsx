@@ -4,9 +4,18 @@ import { useState } from "react";
 import { Brain, Mic, Palette, RotateCcw, Scale, Telescope, Users } from "lucide-react";
 import { getItem } from "@/lib/items";
 import type { Room } from "@/lib/types";
+import { FightResults } from "./Fiction";
 import { Avatar, Rating } from "./ui";
 
 export function Judging({ room, ai }: { room: Room; ai: boolean }) {
+  if (room.settings.fiction)
+    return (
+      <div className="card judging">
+        <h2 style={{ fontSize: 44 }}>Comparing cards</h2>
+        <p className="muted">{ai && room.settings.fiction.judge === "ai" ? "The AI judge is scoring every category" : "Adding up every category"}</p>
+        <div className="loading-bar" />
+      </div>
+    );
   const football = room.settings.topic === "football";
   const judges = football
     ? ([[Brain, "The Tactician"], [Telescope, "The Scout"], [Mic, "The Pundit"], [Scale, "Head Judge"]] as const)
@@ -66,7 +75,9 @@ export function Results({ room, me, isHost, act }: { room: Room; me: string; isH
         {r.note && <div className="note" style={{ marginTop: 14, display: "inline-block" }}>{r.note}</div>}
       </div>
 
-      <div className="verdicts">
+      {r.fight && <FightResults room={room} me={me} />}
+
+      {!r.fight && <div className="verdicts">
         {r.verdicts.map((v, i) => {
           const m = member(v.playerId);
           const mvp = v.mvpItemId ? getItem(room, v.mvpItemId) : null;
@@ -132,9 +143,9 @@ export function Results({ room, me, isHost, act }: { room: Room; me: string; isH
             </div>
           );
         })}
-      </div>
+      </div>}
 
-      {(r.panel.length > 0 || r.crossCheck) && (
+      {!r.fight && (r.panel.length > 0 || r.crossCheck) && (
         <div className="card">
           <div className="row" style={{ marginBottom: 10 }}>
             <Scale size={16} />
@@ -182,9 +193,11 @@ export function Results({ room, me, isHost, act }: { room: Room; me: string; isH
           <button className="btn lime lg" onClick={() => act("lobby")}>
             <RotateCcw size={16} /> Play again
           </button>
-          <button className="btn" onClick={() => act("rejudge")}>
-            <Scale size={16} /> Re-judge
-          </button>
+          {room.settings.fiction?.judge !== "stats" && (
+            <button className="btn" onClick={() => act("rejudge")}>
+              <Scale size={16} /> Re-judge
+            </button>
+          )}
         </div>
       )}
     </div>

@@ -1,7 +1,8 @@
 import "server-only";
-import { aiAvailable, aiJudge, generatePool, offlineJudge, pickComment } from "./ai";
+import { aiAvailable, aiFight, aiJudge, generatePool, offlineJudge, pickComment } from "./ai";
 import { mutateRoom } from "./engine";
-import { getItem } from "./items";
+import { slotValue } from "./fiction";
+import { getItem, isAuction } from "./items";
 import { poolKey } from "./presets";
 import { getStore } from "./store";
 import type { JudgeResult } from "./types";
@@ -13,9 +14,12 @@ export async function runJudge(code: string) {
   const room = await store.getRoom(code);
   if (!room || room.phase !== "judging" || !room.draft) return;
   let result: JudgeResult;
+  const fiction = room.settings.fiction;
   try {
-    result = aiAvailable()
-      ? await aiJudge(room)
+    result = fiction?.judge === "stats"
+      ? offlineJudge(room)
+      : aiAvailable()
+      ? await (fiction ? aiFight(room) : aiJudge(room))
       : offlineJudge(room, "AI judges are off (no GEMINI_API_KEY) — scored by the built-in calculator.");
   } catch (e) {
     console.error("judge failed", e);
@@ -109,18 +113,19 @@ export async function runCommentary(code: string) {
   const i = d.feed.findIndex((f) => f.at === at);
   const f = d.feed[i];
   const item = getItem(claimed, f.itemId);
+  const fiction = claimed.settings.fiction;
   const name = (id: string) => claimed.members.find((m) => m.id === id)?.name ?? "Someone";
   let line: string | null = null;
   try {
     line = await pickComment({
-      topic: claimed.settings.topic === "football" ? "football players" : claimed.settings.customTopic,
+      topic: claimed.settings.topic === "football" ? "football players" : fiction ? "fictional characters, each placed in one category to win it" : claimed.settings.customTopic,
       item: item?.name ?? "unknown",
-      detail: [item?.sub, `rated ${item?.rating}`].filter(Boolean).join(", "),
+      detail: [item?.sub, fiction ? `worth ${slotValue(f.itemId, d.slots[f.by][f.slot], fiction)} of 100 in this slot` : `rated ${item?.rating}`].filter(Boolean).join(", "),
       tag: f.tag ?? "Solid",
       pickNo: d.pickNo,
       player: name(f.by),
       slot: d.slots[f.by]?.[f.slot]?.label ?? "open",
-      price: claimed.settings.mode === "auction" ? f.price : undefined,
+      price: isAuction(claimed.settings.mode) ? f.price : undefined,
       earlier: d.feed.slice(Math.max(0, i - 3), i).map((e) => `${name(e.by)}: ${getItem(claimed, e.itemId)?.name}`),
     });
   } catch (e) {

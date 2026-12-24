@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { FOOTBALLER_BY_ID } from "./football";
 import { NATIONS } from "./data/clubs";
+import { fightResult, statRows, VERSE_BY_ID } from "./fiction";
 import { getItem, slotFit } from "./items";
 import type { Item, JudgeResult, PanelReport, Room, TeamVerdict } from "./types";
 
@@ -410,7 +411,74 @@ function offlineVerdict(room: Room, pid: string): TeamVerdict {
   };
 }
 
+// ------------------------------------------------------------------ Fiction Fight
+const FightSchema = z.object({
+  categories: z.array(
+    z.object({
+      category: z.string(),
+      scores: z.array(z.object({ team: z.string(), score: z.number() })),
+      note: z.string(),
+    }),
+  ),
+  headline: z.string(),
+  summary: z.string(),
+});
+
+/** The AI scores the same card the stats would; the host's scoring rule then picks the winner either way. */
+export async function aiFight(room: Room): Promise<JudgeResult> {
+  const d = room.draft!;
+  const s = room.settings.fiction!;
+  const teams = room.settings.mode === "teams";
+  const rows = statRows(room);
+  // Letters instead of ids keep the answer short.
+  const letter = (pid: string) => String.fromCharCode(65 + d.order.indexOf(pid));
+  const nameOf = (id?: string) => (id ? getItem(room, id) : null);
+  const who = (id?: string) => {
+    const it = nameOf(id);
+    return it ? `${it.name} (${it.sub})` : "nobody";
+  };
+  const lines = teams
+    ? d.order.map((pid) => `Team ${letter(pid)}: ${d.teams[pid].map((p) => who(p?.itemId)).join("; ")}`)
+    : rows.map((r) => `${r.label}: ${d.order.map((pid) => `${letter(pid)} = ${who(r.cells[pid].itemId)}`).join(" | ")}`);
+  const football = s.verses[0] === "bluelock";
+  const out = await ask({
+    maxTokens: 6000,
+    schema: FightSchema,
+    system:
+      "You judge a draft game where friends assign fictional characters to categories. Score from what the characters actually show in their stories, at their strongest canon form. " +
+      "Be decisive and specific. Never favour a team for being listed first. No exclamation marks, no emojis.",
+    prompt: `${football ? "Blue Lock football draft: categories are football skills." : `Verses: ${s.verses.map((v) => VERSE_BY_ID.get(v)!.name).join(", ")}. Compare characters across verses on their real feats.`}
+Teams: ${d.order.map((pid) => `${letter(pid)} = ${room.members.find((m) => m.id === pid)?.name ?? "?"}`).join(", ")}
+
+${lines.join("\n")}
+
+Categories, in order: ${rows.map((r) => r.label).join(", ")}
+Deliver:
+- categories: one entry per category above, exact name, same order. scores: 0-100 for every team letter, judging ${teams ? "the whole team in that category" : "only the character placed there, only in that category"}. Avoid ties. note: one short sentence on why the best one wins it.
+- headline: one line on how the fight went. Do not name an overall winner.
+- summary: 2 sentences on the deciding match-ups. Do not name an overall winner.`,
+  });
+  const scored = rows.map((r, i) => {
+    const got = out.categories.find((c) => c.category.trim().toLowerCase() === r.label.toLowerCase()) ?? out.categories[i];
+    return {
+      ...r,
+      note: got?.note.slice(0, 200),
+      cells: Object.fromEntries(
+        d.order.map((pid) => {
+          const cell = r.cells[pid];
+          const v = got?.scores.find((x) => x.team.trim().toUpperCase().endsWith(letter(pid)))?.score;
+          // An empty slot stays at zero, and a score the AI left out falls back to the stat.
+          const value = v === undefined || (!teams && !cell.itemId) ? cell.value : Math.round(Math.min(100, Math.max(0, v)));
+          return [pid, { ...cell, value }];
+        }),
+      ),
+    };
+  });
+  return fightResult(room, { by: "ai", rows: scored, headline: out.headline.slice(0, 140), summary: out.summary.slice(0, 500) });
+}
+
 export function offlineJudge(room: Room, note?: string): JudgeResult {
+  if (room.settings.topic === "fiction") return fightResult(room, { by: "stats", rows: statRows(room), note });
   const verdicts = room.draft!.order.map((pid) => offlineVerdict(room, pid)).sort((a, b) => b.overall - a.overall);
   const winner = room.members.find((m) => m.id === verdicts[0]?.playerId);
   return {
