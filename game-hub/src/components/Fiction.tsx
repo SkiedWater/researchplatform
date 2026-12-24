@@ -7,6 +7,7 @@ import {
   fighterPool,
   FICTION_DEFAULTS,
   MIN_CATEGORIES,
+  outOf100,
   POOLS,
   REROLL_OPTIONS,
   slotValue,
@@ -142,6 +143,19 @@ export function FictionSetup({
         <p className="tiny dim" style={{ margin: 0 }}>
           {mixing ? "Tap verses to add or remove them." : "Tap one to draft from it. Each verse brings its own categories."}
         </p>
+        {f.verses.length > 1 && (
+          <>
+            <div className="opt-row">
+              <div className="opt-label">Scores in a mix</div>
+              <Seg value={f.mix} options={["scaled", "own"] as const} onPick={(mix) => setF({ mix })} fmt={(v) => (v === "scaled" ? "Scaled together" : "Own verse")} />
+            </div>
+            <p className="tiny dim" style={{ margin: 0 }}>
+              {f.mix === "scaled"
+                ? "Strength, speed, durability and hax are scaled across verses, so a Hunter x Hunter king loses to a Dragon Ball side character."
+                : "Everyone keeps the score they have in their own verse, so the best of a small verse can match the best of a big one."}
+            </p>
+          </>
+        )}
       </div>
 
       <div className="setup-section">
@@ -158,7 +172,7 @@ export function FictionSetup({
         )}
         <p className="tiny dim" style={{ margin: 0 }}>
           {f.verses.length > 1
-            ? "Mixed verses share one power / hax category, and strength, speed and durability are scaled across verses. Pick a single verse to use its own powers."
+            ? "Mixed verses share one power / hax category. Pick a single verse to use its own powers."
             : teams && only?.powers.length
               ? "The verse's powers are averaged into power / hax first, so they count as one part of the rating."
               : "Tap a category to take it out."}
@@ -270,7 +284,7 @@ export function FictionLineup({
           <>
             <span className="cat">{slot.label}</span>
             <span className={`who ${it ? "" : "dim"}`}>{it?.name ?? "Open"}</span>
-            {it && <Rating value={slotValue(it.id, slot, f)} />}
+            {it && <Rating value={slotValue(it.id, slot, f)} grade={outOf100(slotValue(it.id, slot, f))} />}
           </>
         );
         const cls = `fight-row ${moving === i ? "moving" : ""} ${it && fresh === it.id ? "fresh" : ""}`;
@@ -365,9 +379,9 @@ export function FightResults({ room, me }: { room: Room; me: string }) {
                         {m && <Avatar who={m} size="sm" />}
                         <span className="nm">{pid === me ? "You" : m?.name ?? "Left"}</span>
                       </span>
-                      <span className="score">{points ? card.points[pid] : card.totals[pid]}</span>
+                      <span className="score">{(points ? card.points[pid] : card.totals[pid]).toLocaleString("en-US")}</span>
                       <span className="tiny dim">
-                        {points ? `${card.totals[pid]} ${teams ? "average" : "total"}` : `${card.points[pid]} of ${card.rows.length} categories`}
+                        {points ? `${card.totals[pid].toLocaleString("en-US")} ${teams ? "average" : "total"}` : `${card.points[pid]} of ${card.rows.length} categories`}
                       </span>
                     </th>
                   );
@@ -386,7 +400,7 @@ export function FightResults({ room, me }: { room: Room; me: string }) {
                     const won = row.winners.includes(pid);
                     return (
                       <td key={pid} className={won ? "won" : ""}>
-                        <b>{cell.value}</b>
+                        <b>{cell.value.toLocaleString("en-US")}</b>
                         {won && <span className="sr-only"> wins</span>}
                         {!teams && <span className="tiny who">{cell.itemId ? getItem(room, cell.itemId)?.name : "Empty"}</span>}
                       </td>

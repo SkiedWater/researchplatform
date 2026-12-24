@@ -19,9 +19,9 @@ export function Avatar({ who, size = "", host = false }: { who: Pick<Member, "av
   );
 }
 
-export function Rating({ value }: { value: number }) {
-  const cls = value >= 90 ? "r-elite" : value >= 85 ? "r-great" : value >= 78 ? "r-good" : "r-ok";
-  return <span className={`rating ${cls}`}>{Math.round(value)}</span>;
+/** `grade` is the 0-100 rating that picks the colour, when `value` is on another scale. */
+export function Rating({ value, grade = value }: { value: number; grade?: number }) {
+  return <span className={`rating ${ratingClass(grade)}`}>{Math.round(value)}</span>;
 }
 
 export function ratingClass(value: number) {

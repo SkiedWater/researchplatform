@@ -251,9 +251,9 @@ export function pickTag(o: { pickNo: number; players: number; rank: number; auto
   return "Solid";
 }
 
-/** Fiction snake: tags a placement by the number it puts on the board. */
+/** Fiction snake: tags a placement by the score it puts on the board, out of 9999. */
 const placementTag = (worth: number, pickNo: number, auto: boolean): PickTag =>
-  auto ? "Autopick" : pickNo === 0 ? "Opener" : worth >= 93 ? "Steal" : worth >= 80 ? "Value" : worth >= 60 ? "Solid" : "Reach";
+  auto ? "Autopick" : pickNo === 0 ? "Opener" : worth >= 8000 ? "Steal" : worth >= 5000 ? "Value" : worth >= 2000 ? "Solid" : "Reach";
 
 function commentary(room: Room, playerId: string, itemId: string, slot: number, auto: boolean, price?: number) {
   const d = room.draft!;

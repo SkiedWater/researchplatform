@@ -12,6 +12,8 @@ export interface FictionSettings {
   rerolls: number;
   judge: "stats" | "ai";
   scoring: "total" | "points";
+  /** Mixed drafts: score everyone inside their own verse, or scale the verses against each other. */
+  mix: "own" | "scaled";
   /** Teams mode: fighters per team. */
   teamSize: number;
 }
@@ -22,9 +24,8 @@ interface Verse {
   kind: "anime" | "comics" | "football";
   /** The verse's own categories as [name, what it means], only used when it's the only verse in the draft. */
   powers: [string, string][];
-  /** Merged drafts: how far this verse's physical stats and hax reach next to the others (1 = top). */
-  body: number;
-  hax: number;
+  /** Scaled mixes: the most this verse can score in strength, speed and durability, then in hax. The third number is the curve; higher keeps everyone but the top few low. */
+  scale: [body: number, hax: number, curve?: number];
   haxLabel?: string;
   raw: string;
 }
@@ -40,7 +41,7 @@ export const VERSES: Verse[] = [
       ["Summoning", "What answers the call, tailed beasts included"],
       ["Medical ninja", "Healing the team"],
       ["Sensei", "Who they trained, and how well"],
-    ], body: 0.91, hax: 0.94, raw: anime.NARUTO },
+    ], scale: [2600, 3400], raw: anime.NARUTO },
   { id: "bleach", name: "Bleach", kind: "anime", powers: [
       ["Reiatsu", "Spiritual pressure"],
       ["Swordsmanship", "Skill with a blade in hand"],
@@ -51,7 +52,7 @@ export const VERSES: Verse[] = [
       ["Kido", "Spells and barriers"],
       ["Healing", "Putting teammates back together"],
       ["Sensei", "Training the next one up"],
-    ], body: 0.92, hax: 0.96, raw: anime.BLEACH },
+    ], scale: [3000, 3200], raw: anime.BLEACH },
   { id: "dragonball", name: "Dragon Ball Super", kind: "anime", powers: [
       ["Power level", "Raw output at full power"],
       ["Ki control", "Precision, sensing and efficiency"],
@@ -61,7 +62,7 @@ export const VERSES: Verse[] = [
       ["Potential", "How far they can still climb"],
       ["Regeneration", "Coming back from pieces"],
       ["Sensei", "Training others"],
-    ], body: 1, hax: 0.92, raw: anime.DRAGONBALL },
+    ], scale: [9000, 7800, 2], raw: anime.DRAGONBALL },
   { id: "onepiece", name: "One Piece", kind: "anime", powers: [
       ["Devil Fruit", "The fruit and how well it's mastered"],
       ["Armament haki", "Hardening, Ryuo and coated attacks"],
@@ -72,7 +73,7 @@ export const VERSES: Verse[] = [
       ["Willpower", "Getting back up"],
       ["First mate", "The right hand every captain needs"],
       ["Ship's doctor", "Keeping the crew alive"],
-    ], body: 0.9, hax: 0.88, raw: anime.ONEPIECE },
+    ], scale: [2400, 2400], raw: anime.ONEPIECE },
   { id: "jojo", name: "JoJo's Bizarre Adventure", kind: "anime", powers: [
       ["Stand power", "How hard the Stand hits"],
       ["Stand speed", "How fast it acts, time stop included"],
@@ -82,7 +83,7 @@ export const VERSES: Verse[] = [
       ["Golden heart", "Resolve and doing what's right"],
       ["Hamon & Spin", "Hamon, the Spin and Pillar Man powers"],
       ["Healing", "Closing wounds, their own or a friend's"],
-    ], body: 0.74, hax: 0.98, haxLabel: "Stand ability / hax", raw: anime.JOJO },
+    ], scale: [500, 4500], haxLabel: "Stand ability / hax", raw: anime.JOJO },
   { id: "tokyorev", name: "Tokyo Revengers", kind: "anime", powers: [
       ["Brawling", "One on one, fists only"],
       ["Charisma", "Who follows them, and why"],
@@ -92,7 +93,7 @@ export const VERSES: Verse[] = [
       ["Dirty fighting", "Weapons, ambushes and numbers"],
       ["Willpower", "Staying on their feet"],
       ["Dark impulse", "What happens when they snap"],
-    ], body: 0.42, hax: 0.4, raw: anime.TOKYOREV },
+    ], scale: [40, 10], raw: anime.TOKYOREV },
   { id: "demonslayer", name: "Demon Slayer", kind: "anime", powers: [
       ["Breathing style", "Mastery of their breathing"],
       ["Swordsmanship", "Skill with a nichirin blade"],
@@ -103,7 +104,7 @@ export const VERSES: Verse[] = [
       ["Twelve Kizuki", "Rank among Muzan's demons"],
       ["Regeneration", "Growing back"],
       ["Senses", "Smell, hearing, sight or touch"],
-    ], body: 0.7, hax: 0.7, raw: anime.DEMONSLAYER },
+    ], scale: [350, 600], raw: anime.DEMONSLAYER },
   { id: "jjk", name: "Jujutsu Kaisen", kind: "anime", powers: [
       ["Cursed energy", "Reserves and output"],
       ["Cursed technique", "The innate technique itself"],
@@ -114,7 +115,7 @@ export const VERSES: Verse[] = [
       ["Cursed tools", "Weapons and how they use them"],
       ["Sorcerer grade", "Grade four up to special"],
       ["Cursed spirit", "How much of a curse they are"],
-    ], body: 0.83, hax: 0.96, raw: anime.JJK },
+    ], scale: [1100, 3000], raw: anime.JJK },
   { id: "opm", name: "One Punch Man", kind: "anime", powers: [
       ["Hero rank", "Standing in the Hero Association"],
       ["Disaster level", "The threat they'd be rated as"],
@@ -124,7 +125,7 @@ export const VERSES: Verse[] = [
       ["Limit break", "Growing past their limiter"],
       ["Regeneration", "Recovering from anything"],
       ["Willpower", "Standing up when it's hopeless"],
-    ], body: 0.97, hax: 0.86, raw: anime.OPM },
+    ], scale: [7500, 4500, 5], raw: anime.OPM },
   { id: "mha", name: "My Hero Academia", kind: "anime", powers: [
       ["Quirk power", "Peak output"],
       ["Quirk control", "Precision without hurting themselves"],
@@ -135,7 +136,7 @@ export const VERSES: Verse[] = [
       ["Rescue work", "Getting people out safely"],
       ["Plus ultra", "Going past the limit"],
       ["Mentor", "Raising the next generation"],
-    ], body: 0.8, hax: 0.85, raw: anime.MHA },
+    ], scale: [900, 1500], raw: anime.MHA },
   { id: "hxh", name: "Hunter x Hunter", kind: "anime", powers: [
       ["Aura", "Reserves and output"],
       ["Aura control", "Ten, Zetsu, Ren, Gyo, Ko and En"],
@@ -146,7 +147,7 @@ export const VERSES: Verse[] = [
       ["Specialization", "Specialists only"],
       ["Manipulation", "Controlling people and things"],
       ["Emission", "Sending aura out"],
-    ], body: 0.79, hax: 0.9, raw: anime.HXH },
+    ], scale: [600, 1600], raw: anime.HXH },
   { id: "marvel", name: "Marvel", kind: "comics", powers: [
       ["Fighting skill", "Hand-to-hand technique"],
       ["Magic", "Sorcery and mystic power"],
@@ -156,7 +157,7 @@ export const VERSES: Verse[] = [
       ["Healing factor", "Recovering mid-fight"],
       ["Willpower", "Refusing to stay down"],
       ["Worthiness", "Would the hammer move"],
-    ], body: 0.99, hax: 1, raw: comics.MARVEL },
+    ], scale: [9999, 9999, 6], raw: comics.MARVEL },
   { id: "dc", name: "DC", kind: "comics", powers: [
       ["Fighting skill", "Hand-to-hand technique"],
       ["Detective work", "Solving it before the fight"],
@@ -166,7 +167,7 @@ export const VERSES: Verse[] = [
       ["Energy projection", "Heat vision, constructs and blasts"],
       ["Willpower", "What a power ring looks for"],
       ["Fear factor", "Who villains and heroes dread"],
-    ], body: 1, hax: 1, raw: comics.DC },
+    ], scale: [9999, 9999, 6], raw: comics.DC },
   { id: "comics", name: "Other comics", kind: "comics", powers: [
       ["Fighting skill", "Hand-to-hand technique"],
       ["Weapons", "Blades, guns and gear"],
@@ -174,8 +175,8 @@ export const VERSES: Verse[] = [
       ["Flight", "Speed and control in the air"],
       ["Brutality", "How far they'll go"],
       ["Willpower", "Refusing to stay down"],
-    ], body: 0.95, hax: 0.97, raw: comics.COMICS },
-  { id: "bluelock", name: "Blue Lock", kind: "football", powers: [], body: 1, hax: 1, raw: anime.BLUELOCK },
+    ], scale: [9000, 9500, 6], raw: comics.COMICS },
+  { id: "bluelock", name: "Blue Lock", kind: "football", powers: [], scale: [9999, 9999], raw: anime.BLUELOCK },
 ];
 export const VERSE_BY_ID = new Map(VERSES.map((v) => [v.id, v]));
 
@@ -230,7 +231,8 @@ export const FIGHTERS: Fighter[] = VERSES.flatMap((v) =>
 const FIGHTER_BY_ID = new Map(FIGHTERS.map((f) => [f.id, f]));
 
 export const MIN_CATEGORIES = 3;
-export const REROLL_OPTIONS = [0, 1, 2, 3, 5, 8];
+export const REROLL_OPTIONS = Array.from({ length: 16 }, (_, i) => i);
+export const MAX_SCORE = 9999;
 export const TEAM_SIZES = [3, 4, 5, 6, 8];
 export const FICTION_DEFAULTS: FictionSettings = {
   verses: ["naruto"],
@@ -238,6 +240,7 @@ export const FICTION_DEFAULTS: FictionSettings = {
   rerolls: 3,
   judge: "stats",
   scoring: "total",
+  mix: "scaled",
   teamSize: 5,
 };
 
@@ -277,20 +280,39 @@ export function sanitizeFiction(input: Partial<FictionSettings> | undefined): Fi
     rerolls: REROLL_OPTIONS.includes(Number(s.rerolls)) ? Number(s.rerolls) : FICTION_DEFAULTS.rerolls,
     judge: s.judge === "ai" ? "ai" : "stats",
     scoring: s.scoring === "points" ? "points" : "total",
+    mix: s.mix === "own" ? "own" : "scaled",
     teamSize: TEAM_SIZES.includes(Number(s.teamSize)) ? Number(s.teamSize) : FICTION_DEFAULTS.teamSize,
   };
 }
 
-/** A fighter's number in one category. Merged drafts scale the physical stats and hax to the verse's reach. */
-export function statOf(f: Fighter, key: string, merged: boolean): number {
-  if (key.startsWith("fb")) return f.base[Number(key.slice(2))];
-  if (/^p\d$/.test(key)) return f.powers[Number(key.slice(1))];
+const isScaled = (s: FictionSettings) => s.verses.length > 1 && s.mix === "scaled";
+
+/** Fixed fraction per character and category, so two 88s don't tie at 9999 scale. */
+function spread(seed: string) {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619);
+  return (((h ^ (h >>> 15)) >>> 0) % 1000) / 1000 - 0.5;
+}
+
+/** Turns the 0-100 rating in the data into a 0-9999 score. Steep on purpose: an 80 is worth about half a 100. */
+function score(rating: number, seed: string, max = MAX_SCORE, curve = 3) {
+  if (rating <= 0) return 0;
+  // Less than half a point either way, so nobody overtakes a higher rating.
+  const r = rating >= 100 ? 100 : rating + spread(seed) * 0.9;
+  return Math.max(1, Math.round(max * (r / 100) ** curve));
+}
+
+/** A fighter's score in one category, 0-9999. Scaled mixes cap the physical stats and hax at the verse's reach. */
+export function statOf(f: Fighter, key: string, scaled: boolean): number {
+  const seed = f.id + key.replace(/^support\d$/, "support");
+  if (key.startsWith("fb")) return score(f.base[Number(key.slice(2))], seed);
+  if (/^p\d$/.test(key)) return score(f.powers[Number(key.slice(1))], seed);
   const stat = key.replace(/\d$/, "") as (typeof FIGHT)[number];
   const raw = f.base[FIGHT.indexOf(stat)];
-  if (!merged) return raw;
-  const v = VERSE_BY_ID.get(f.verse)!;
-  if (stat === "hax") return Math.round(raw * v.hax);
-  return stat === "strength" || stat === "speed" || stat === "durability" ? Math.round(raw * v.body) : raw;
+  const physical = stat === "strength" || stat === "speed" || stat === "durability";
+  if (!scaled || !(physical || stat === "hax")) return score(raw, seed);
+  const [body, hax, curve] = VERSE_BY_ID.get(f.verse)!.scale;
+  return score(raw, seed, physical ? body : hax, curve);
 }
 
 const mean = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
@@ -307,27 +329,39 @@ export function teamStats(s: FictionSettings): { key: string; label: string; key
   return rows;
 }
 
-const groupValue = (f: Fighter, keys: string[], merged: boolean) => mean(keys.map((k) => statOf(f, k, merged)));
+const groupValue = (f: Fighter, keys: string[], scaled: boolean) => mean(keys.map((k) => statOf(f, k, scaled)));
 
 export function overall(f: Fighter, s: FictionSettings) {
-  return mean(teamStats(s).map((r) => groupValue(f, r.keys, s.verses.length > 1)));
+  return mean(teamStats(s).map((r) => groupValue(f, r.keys, isScaled(s))));
 }
 
 export const fighterById = (id: string) => FIGHTER_BY_ID.get(id);
 export const fighterPool = (s: FictionSettings) => FIGHTERS.filter((f) => s.verses.includes(f.verse));
 
+/** Undoes the curve, for prices and colours. */
+export const outOf100 = (value: number) => 100 * Math.cbrt(value / MAX_SCORE);
+
+// Ranking a whole pool happens several times per pick, so each settings object keeps its items.
+const itemCache = new WeakMap<FictionSettings, Map<string, Item>>();
+
 export function fighterItem(id: string, s: FictionSettings): Item | null {
   const f = FIGHTER_BY_ID.get(id);
   if (!f) return null;
+  let items = itemCache.get(s);
+  if (!items) itemCache.set(s, (items = new Map()));
+  const known = items.get(id);
+  if (known) return known;
   const rating = Math.round(overall(f, s));
-  return {
+  const item: Item = {
     id: f.id,
     name: f.name,
     sub: `${f.title} · ${VERSE_BY_ID.get(f.verse)!.name}`,
     tags: [f.verse],
     rating,
-    price: Math.max(1, Math.round((Math.max(0, rating - 45) / 50) ** 2 * 16)),
+    price: Math.max(1, Math.round((Math.max(0, outOf100(rating) - 45) / 50) ** 2 * 16)),
   };
+  items.set(id, item);
+  return item;
 }
 
 export function fictionSlots(s: FictionSettings, teams: boolean): Slot[] {
@@ -339,7 +373,7 @@ export function fictionSlots(s: FictionSettings, teams: boolean): Slot[] {
 export function slotValue(id: string, slot: Slot, s: FictionSettings): number {
   const f = FIGHTER_BY_ID.get(id);
   if (!f) return 0;
-  return slot.role === "ovr" ? Math.round(overall(f, s)) : statOf(f, slot.role, s.verses.length > 1);
+  return slot.role === "ovr" ? Math.round(overall(f, s)) : statOf(f, slot.role, isScaled(s));
 }
 
 /** Open slot where this fighter scores highest (-1 when the line-up is full). */
@@ -371,8 +405,6 @@ export interface FightCard {
   points: Record<string, number>;
 }
 
-const r1 = (n: number) => Math.round(n * 10) / 10;
-
 /** Rows straight from the character stats. The AI judge starts from these and replaces the numbers. */
 export function statRows(room: Room): FightRow[] {
   const d = room.draft!;
@@ -385,7 +417,7 @@ export function statRows(room: Room): FightRow[] {
       cells: Object.fromEntries(
         d.order.map((pid) => {
           const team = d.teams[pid].flatMap((p) => (p ? [FIGHTER_BY_ID.get(p.itemId)!] : []));
-          return [pid, { value: r1(mean(team.map((f) => groupValue(f, row.keys, s.verses.length > 1)))) }];
+          return [pid, { value: Math.round(mean(team.map((f) => groupValue(f, row.keys, isScaled(s))))) }];
         }),
       ),
     }));
@@ -415,7 +447,7 @@ export function settle(rows: FightRow[], order: string[], scoring: FightCard["sc
   });
   for (const p of order) {
     const values = rows.map((r) => r.cells[p].value);
-    totals[p] = r1(average ? mean(values) : values.reduce((a, b) => a + b, 0));
+    totals[p] = Math.round(average ? mean(values) : values.reduce((a, b) => a + b, 0));
   }
   const [first, second] = scoring === "points" ? [points, totals] : [totals, points];
   const ranking = [...order].sort((a, b) => first[b] - first[a] || second[b] - second[a]);
@@ -431,10 +463,11 @@ export function fightResult(
   const name = (id: string) => room.members.find((m) => m.id === id)?.name ?? "Someone";
   const [a, b] = ranking;
   const measure = scoring === "points" ? card.points : card.totals;
+  const n = (id: string) => measure[id].toLocaleString("en-US");
   const unit = scoring === "points" ? "categories" : "points";
   return {
     source: o.by === "ai" ? "ai" : "offline",
-    headline: o.headline || (b ? `${name(a)} takes it, ${measure[a] === measure[b] ? `${measure[a]} each on the tiebreak` : `${measure[a]} to ${measure[b]}`}` : `${name(a)} posts ${measure[a]} ${unit}`),
+    headline: o.headline || (b ? `${name(a)} takes it, ${measure[a] === measure[b] ? `${n(a)} each on the tiebreak` : `${n(a)} to ${n(b)}`}` : `${name(a)} posts ${n(a)} ${unit}`),
     verdicts: [],
     ranking,
     panel: [],

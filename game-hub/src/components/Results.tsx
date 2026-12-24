@@ -1,10 +1,11 @@
 "use client";
 import { PRESET_BY_ID } from "@/lib/presets";
 import { useState } from "react";
-import { Brain, Mic, Palette, RotateCcw, Scale, Telescope, Users } from "lucide-react";
+import { Brain, Mic, Palette, Play, RotateCcw, Scale, Telescope, Users } from "lucide-react";
 import { getItem } from "@/lib/items";
 import type { Room } from "@/lib/types";
 import { FightResults } from "./Fiction";
+import { Finale } from "./Finale";
 import { Avatar, Rating } from "./ui";
 
 export function Judging({ room, ai }: { room: Room; ai: boolean }) {
@@ -54,12 +55,38 @@ export function Generating({ room }: { room: Room }) {
   );
 }
 
+// The finale plays once per fight, so a refresh goes straight to the scorecard.
+const SEEN = "draftnight.fight-seen";
+const seen = (at: number) => {
+  try {
+    return sessionStorage.getItem(SEEN) === String(at);
+  } catch {
+    return false;
+  }
+};
+
 export function Results({ room, me, isHost, act }: { room: Room; me: string; isHost: boolean; act: (a: string) => Promise<unknown> }) {
   const r = room.results!;
   const d = room.draft!;
   const [showPanel, setShowPanel] = useState(false);
   const member = (id: string) => room.members.find((m) => m.id === id);
   const winner = member(r.ranking[0]);
+  const playable = !!r.fight && d.order.length > 1;
+  const [playing, setPlaying] = useState(() => playable && !seen(r.finishedAt));
+
+  if (playing)
+    return (
+      <Finale
+        room={room}
+        me={me}
+        onDone={() => {
+          setPlaying(false);
+          try {
+            sessionStorage.setItem(SEEN, String(r.finishedAt));
+          } catch {}
+        }}
+      />
+    );
 
   return (
     <div className="col" style={{ gap: 18 }}>
@@ -185,6 +212,14 @@ export function Results({ room, me, isHost, act }: { room: Room; me: string; isH
               </table>
             </div>
           )}
+        </div>
+      )}
+
+      {playable && (
+        <div className="row" style={{ justifyContent: "center" }}>
+          <button className="btn" onClick={() => setPlaying(true)}>
+            <Play size={16} strokeWidth={1.5} /> Watch the fight again
+          </button>
         </div>
       )}
 

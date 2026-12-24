@@ -766,3 +766,74 @@ button.fight-row:hover .who, .fight-row.moving .who, .fight-row.moving .cat { co
   .fight-card tr > :first-child { min-width: 88px; max-width: 120px; }
 }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* the finale: beam clash or category by category, full screen before the scorecard */
+.finale { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 16px; padding: 32px 24px 24px; background: #08070b; color: var(--text); overflow: hidden auto; outline: none; --blue: #407cff; --rose: #ff3442; }
+.finale > :not(.beam-canvas) { position: relative; }
+.beam-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.finale-top { text-align: center; animation: finale-rise .28s var(--ease) both; }
+.finale-top .tiny { color: var(--muted); }
+.finale-top h2 { font-size: clamp(32px, 6vw, 56px); line-height: 1.05; margin: 4px 0 0; }
+.finale-intro { flex: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 24px 40px; animation: finale-rise .4s var(--ease) both; }
+.finale-intro > div { display: grid; justify-items: center; gap: 12px; font-weight: 500; }
+.finale-skip { position: absolute !important; top: 24px; right: 24px; }
+
+.finale-cards { flex: 1; width: 100%; max-width: 1100px; display: flex; flex-wrap: wrap; align-items: center; align-content: center; justify-content: center; gap: 24px 16px; }
+.fcard { width: 136px; display: grid; justify-items: center; gap: 4px; text-align: center; animation: finale-rise .3s var(--ease) both; transition: transform .32s var(--ease), opacity .32s var(--ease), filter .32s var(--ease); }
+.face-frame { width: 100%; aspect-ratio: 3 / 4; display: grid; place-items: center; overflow: hidden; border-radius: 12px; background: #17151c; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1); margin-bottom: 4px; transition: box-shadow .2s var(--ease); }
+.face-frame img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 15%; }
+.face-frame b { font-size: 32px; font-weight: 500; color: var(--muted); }
+.fcard .nm { font-size: 14px; line-height: 1.25; font-weight: 500; }
+.fcard .val { font-size: 20px; line-height: 1.2; color: var(--muted); }
+.fcard .owner { color: var(--muted); }
+.fcard.win .face-frame, .fcard.up .face-frame { box-shadow: 0 0 0 2px var(--bone); }
+.fcard:is(.win, .up) .val { color: var(--white); }
+.fcard.win { transform: scale(1.08); z-index: 1; }
+.fcard.win .owner { color: var(--white); }
+.fcard.lose { transform: translateY(32px) rotate(-7deg) scale(.86); opacity: .32; filter: grayscale(1); }
+
+/* two players: the cards run at each other and one gets knocked out of the frame */
+.finale-cards.duel:not(.beams) { gap: clamp(24px, 8vw, 96px); flex-wrap: nowrap; }
+.duel:not(.beams) .fcard { width: min(38vw, 240px); animation: finale-charge .5s var(--ease) both; }
+.duel:not(.beams) .fcard .nm { font-size: 18px; }
+.duel:not(.beams) .fcard .val { font-size: 28px; }
+.duel .fcard.win { transform: translateX(calc(var(--dir) * -14%)) scale(1.1); }
+.duel .fcard.lose { transform: translate(calc(var(--dir) * 34%), 24px) rotate(calc(var(--dir) * 16deg)) scale(.82); }
+.duel .fcard.tie { transform: translateX(calc(var(--dir) * 6%)); }
+
+/* beam clash: faces above the beams at each side */
+.finale-cards.beams { justify-content: space-between; align-content: flex-start; align-items: flex-start; flex-wrap: nowrap; }
+.beams .fcard { width: clamp(88px, 13vh, 136px); }
+
+.finale-score { width: 100%; max-width: 1100px; display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 32px; }
+.finale-score > div { display: grid; gap: 4px; text-align: center; }
+.finale-score .tiny { color: var(--muted); }
+.finale-score b { font-weight: 400; font-size: clamp(20px, 3vw, 28px); line-height: 1; animation: finale-tick .24s var(--ease) both; }
+.finale-score .blue { margin-right: auto; text-align: left; }
+.finale-score .red { margin-left: auto; text-align: right; }
+.finale-score :is(.blue, .red) b { font-size: clamp(28px, 5vw, 48px); letter-spacing: -.02em; }
+.finale-score .blue b { color: var(--blue); }
+.finale-score .red b { color: var(--rose); }
+
+.finale-win { margin: auto; width: min(100%, 440px); display: grid; justify-items: center; gap: 16px; text-align: center; animation: finale-rise .4s var(--ease) both; }
+.finale-win.after-blast { animation-delay: 1.5s; }
+.finale-win h1 { font-size: clamp(44px, 9vw, 84px); line-height: 1; margin: 0; overflow-wrap: anywhere; }
+.finale-win p { margin: 0; }
+.finale-win ol { list-style: none; width: 100%; margin: 8px 0 16px; padding: 0; }
+.finale-win li { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid rgba(255, 255, 255, .14); color: var(--muted); }
+.finale-win li b { font-family: var(--font-mono); font-weight: 400; }
+.finale-win li.champ { color: var(--white); }
+
+@keyframes finale-rise { from { opacity: 0; transform: translateY(12px); } }
+@keyframes finale-charge { from { opacity: 0; transform: translateX(calc(var(--dir) * 70%)); } }
+@keyframes finale-tick { from { opacity: .3; transform: translateY(4px); } }
+@media (max-width: 560px) {
+  .finale { padding: 24px 16px 16px; }
+  .finale-top { padding-top: 40px; }
+  .finale-skip { top: 16px; right: 16px; }
+  .finale-cards:not(.duel) .fcard { width: calc(25% - 12px); min-width: 72px; }
+  .finale-cards:not(.duel) .fcard .nm { font-size: 12px; }
+  .finale-score { gap: 12px 20px; }
+  .finale-score :is(.blue, .red) { flex: 1 0 40%; }
+  .finale-score:has(.blue) > :not(.blue, .red) { order: 1; }
+}

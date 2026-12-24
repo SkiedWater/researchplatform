@@ -57,12 +57,54 @@ test("having a verse's power is what scores in its category", () => {
     return F.statOf(F.FIGHTERS.find((f) => f.verse === verse && f.name === name), cat.key, false);
   };
   assert.equal(score("bleach", "Ulquiorra Cifer", "Bankai"), 0);
-  assert.ok(score("bleach", "Ulquiorra Cifer", "Resurrección") > 90);
+  assert.ok(score("bleach", "Ulquiorra Cifer", "Resurrección") > 7000);
   assert.equal(score("demonslayer", "Doma", "Hashira"), 0);
   assert.ok(score("jjk", "Yuji Itadori", "Black Flash") > score("jjk", "Satoru Gojo", "Black Flash"));
   assert.equal(score("hxh", "Isaac Netero", "Specialization"), 0);
   assert.equal(score("onepiece", "Roronoa Zoro", "Devil Fruit"), 0);
-  assert.ok(score("dc", "Batman", "Prep time") > 95 && score("marvel", "Captain America", "Worthiness") > 95);
+  assert.ok(score("dc", "Batman", "Prep time") > 9000 && score("marvel", "Captain America", "Worthiness") > 9000);
+});
+
+test("every verse can fill a full table without repeats", () => {
+  for (const v of F.VERSES) {
+    const s = F.sanitizeFiction({ verses: [v.id] });
+    assert.ok(F.fighterPool(s).length >= 8 * F.categories(s).length, `${v.id} has ${F.fighterPool(s).length}`);
+  }
+});
+
+const pick = (verse, name) => F.FIGHTERS.find((f) => f.verse === verse && f.name === name);
+
+test("scores run 0 to 9999 and never reorder the ratings behind them", () => {
+  for (const f of F.FIGHTERS.filter((f) => f.verse !== "bluelock"))
+    for (const scaled of [false, true]) {
+      const v = F.statOf(f, "strength", scaled);
+      assert.ok(Number.isInteger(v) && v >= 0 && v <= 9999, `${f.id} ${v}`);
+    }
+  assert.equal(F.statOf(pick("bleach", "Soul King"), "hax", false), 9999);
+  const sorted = F.fighterPool(F.sanitizeFiction({ verses: ["dc"] })).sort((a, b) => a.base[1] - b.base[1]);
+  for (let i = 1; i < sorted.length; i++) assert.ok(F.statOf(sorted[i], "strength", false) >= F.statOf(sorted[i - 1], "strength", false) || sorted[i].base[1] === sorted[i - 1].base[1]);
+});
+
+test("scaled mixes rank verses against each other, own-verse mixes don't", () => {
+  const s = (verse, name, key) => F.statOf(pick(verse, name), key, true);
+  const strongestHunter = Math.max(...F.FIGHTERS.filter((f) => f.verse === "hxh").map((f) => F.statOf(f, "strength", true)));
+  assert.ok(s("dragonball", "Piccolo (Saiyan Saga)", "strength") > strongestHunter);
+  const [renji, goku, phoenix] = [s("bleach", "Renji Abarai", "hax"), s("dragonball", "Son Goku", "hax"), s("marvel", "White Phoenix of the Crown", "hax")];
+  assert.ok(renji > 1000 && renji < 1500 && goku > 6000 && goku < 7000 && phoenix > 9900, `${renji} ${goku} ${phoenix}`);
+  const slot = { role: "strength" };
+  const id = pick("hxh", "Meruem").id;
+  assert.equal(F.slotValue(id, slot, F.sanitizeFiction({ verses: ["hxh", "dragonball"], mix: "own" })), 9999);
+  assert.ok(F.slotValue(id, slot, F.sanitizeFiction({ verses: ["hxh", "dragonball"], mix: "scaled" })) < 700);
+});
+
+test("rerolls go from 0 to 15 and nothing else", () => {
+  const n = (rerolls) => F.sanitizeFiction({ rerolls }).rerolls;
+  assert.deepEqual([n(0), n(7), n(15), n(16), n(-1), n(2.5), n("x")], [0, 7, 15, 3, 3, 3, 3]);
+});
+
+test("every portrait belongs to a character", async () => {
+  const { FACES } = await import("./data/fiction-faces.ts");
+  for (const [id, url] of FACES) assert.ok(F.fighterById(id) && url.startsWith("https://"), id);
 });
 
 test("team ratings fold verse powers into power / hax", () => {

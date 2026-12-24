@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { FOOTBALLER_BY_ID } from "./football";
 import { NATIONS } from "./data/clubs";
-import { allCategories, fightResult, statRows, VERSE_BY_ID } from "./fiction";
+import { allCategories, fightResult, MAX_SCORE, statRows, VERSE_BY_ID } from "./fiction";
 import { getItem, slotFit } from "./items";
 import type { Item, JudgeResult, PanelReport, Room, TeamVerdict } from "./types";
 
@@ -448,7 +448,7 @@ export async function aiFight(room: Room): Promise<JudgeResult> {
     system:
       "You judge a draft game where friends assign fictional characters to categories. Score from what the characters actually show in their stories, at their strongest canon form. " +
       "Be decisive and specific. Never favour a team for being listed first. No exclamation marks, no emojis.",
-    prompt: `${football ? "Blue Lock football draft: categories are football skills." : `Verses: ${s.verses.map((v) => VERSE_BY_ID.get(v)!.name).join(", ")}. Compare characters across verses on their real feats.`}
+    prompt: `${football ? "Blue Lock football draft: categories are football skills." : `Verses: ${s.verses.map((v) => VERSE_BY_ID.get(v)!.name).join(", ")}. ${s.mix === "own" ? "Score every character against their own verse only: the strongest in a small verse can match the strongest in a big one." : "Compare characters across verses on their real feats. The top of a street-level verse scores far below the bottom of a cosmic one in strength, speed, durability and hax."}`}
 Teams: ${d.order.map((pid) => `${letter(pid)} = ${room.members.find((m) => m.id === pid)?.name ?? "?"}`).join(", ")}
 
 ${lines.join("\n")}
@@ -457,7 +457,7 @@ Categories, in order: ${rows.map((r) => r.label).join(", ")}
 ${rows.flatMap((r) => (meaning.get(r.key) ? [`${r.label} means: ${meaning.get(r.key)}`] : [])).join("\n")}
 A character who doesn't have what a category asks for (no bankai, no Devil Fruit, not a demon) scores near 0 in it.
 Deliver:
-- categories: one entry per category above, exact name, same order. scores: 0-100 for every team letter, judging ${teams ? "the whole team in that category" : "only the character placed there, only in that category"}. Avoid ties. note: one short sentence on why the best one wins it.
+- categories: one entry per category above, exact name, same order. scores: whole numbers from 0 to 9999 for every team letter, where 9999 is the most anyone could have and an ordinary fighter sits near 1000, judging ${teams ? "the whole team in that category" : "only the character placed there, only in that category"}. Avoid ties. note: one short sentence on why the best one wins it.
 - headline: one line on how the fight went. Do not name an overall winner.
 - summary: 2 sentences on the deciding match-ups. Do not name an overall winner.`,
   });
@@ -471,7 +471,7 @@ Deliver:
           const cell = r.cells[pid];
           const v = got?.scores.find((x) => x.team.trim().toUpperCase().endsWith(letter(pid)))?.score;
           // An empty slot stays at zero, and a score the AI left out falls back to the stat.
-          const value = v === undefined || (!teams && !cell.itemId) ? cell.value : Math.round(Math.min(100, Math.max(0, v)));
+          const value = v === undefined || (!teams && !cell.itemId) ? cell.value : Math.round(Math.min(MAX_SCORE, Math.max(0, v)));
           return [pid, { ...cell, value }];
         }),
       ),

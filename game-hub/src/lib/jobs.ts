@@ -120,7 +120,7 @@ export async function runCommentary(code: string) {
     line = await pickComment({
       topic: claimed.settings.topic === "football" ? "football players" : fiction ? "fictional characters, each placed in one category to win it" : claimed.settings.customTopic,
       item: item?.name ?? "unknown",
-      detail: [item?.sub, fiction ? `worth ${slotValue(f.itemId, d.slots[f.by][f.slot], fiction)} of 100 in this slot` : `rated ${item?.rating}`].filter(Boolean).join(", "),
+      detail: [item?.sub, fiction ? `worth ${slotValue(f.itemId, d.slots[f.by][f.slot], fiction)} of 9999 in this slot` : `rated ${item?.rating}`].filter(Boolean).join(", "),
       tag: f.tag ?? "Solid",
       pickNo: d.pickNo,
       player: name(f.by),

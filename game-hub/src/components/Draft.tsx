@@ -6,7 +6,7 @@ import { Check, Gavel, Hand, Search, SkipForward, Wallet } from "lucide-react";
 import { useNow } from "@/lib/client";
 import { FOOTBALLERS, matchFilters } from "@/lib/football";
 import { SECTIONS, simplePos } from "@/lib/formations";
-import { bestOpenSlot } from "@/lib/fiction";
+import { bestOpenSlot, outOf100 } from "@/lib/fiction";
 import { fitsSlot, getItem, isAuction, slotFit, slotSection, SNAKE_TURN } from "@/lib/items";
 import type { Item, Member, Room } from "@/lib/types";
 import { FictionLineup, RollCard } from "./Fiction";
@@ -486,7 +486,7 @@ function AuctionLot({
               </div>
             )}
           </div>
-          {(!fiction || teams) && <Rating value={item.rating} />}
+          {(!fiction || teams) && <Rating value={item.rating} grade={fiction ? outOf100(item.rating) : undefined} />}
         </div>
 
         <div className="row" style={{ alignItems: "flex-end", marginBottom: 12 }}>
