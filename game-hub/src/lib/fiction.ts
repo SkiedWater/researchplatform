@@ -20,8 +20,8 @@ interface Verse {
   id: string;
   name: string;
   kind: "anime" | "comics" | "football";
-  /** Extra categories, only used when this is the only verse in the draft. */
-  powers: string[];
+  /** The verse's own categories as [name, what it means], only used when it's the only verse in the draft. */
+  powers: [string, string][];
   /** Merged drafts: how far this verse's physical stats and hax reach next to the others (1 = top). */
   body: number;
   hax: number;
@@ -30,20 +30,151 @@ interface Verse {
 }
 
 export const VERSES: Verse[] = [
-  { id: "naruto", name: "Naruto", kind: "anime", powers: ["Chakra reserves", "Eyes", "Clan", "Technique", "Jutsu"], body: 0.91, hax: 0.94, raw: anime.NARUTO },
-  { id: "bleach", name: "Bleach", kind: "anime", powers: ["Reiatsu", "Swordsmanship", "Shikai", "Bankai or release", "Kido"], body: 0.92, hax: 0.96, raw: anime.BLEACH },
-  { id: "dragonball", name: "Dragon Ball Super", kind: "anime", powers: ["Ki reserves", "Transformations", "Signature move", "Martial arts", "Growth"], body: 1, hax: 0.92, raw: anime.DRAGONBALL },
-  { id: "onepiece", name: "One Piece", kind: "anime", powers: ["Devil Fruit", "Armament haki", "Observation haki", "Conqueror's haki", "Weapon skill", "Bounty"], body: 0.9, hax: 0.88, raw: anime.ONEPIECE },
-  { id: "jojo", name: "JoJo's Bizarre Adventure", kind: "anime", powers: ["Stand range", "Stand precision", "Golden heart", "Potential"], body: 0.74, hax: 0.98, haxLabel: "Stand power / hax", raw: anime.JOJO },
-  { id: "tokyorev", name: "Tokyo Revengers", kind: "anime", powers: ["Brawling", "Charisma", "Gang", "Willpower", "Dark impulse"], body: 0.42, hax: 0.4, raw: anime.TOKYOREV },
-  { id: "demonslayer", name: "Demon Slayer", kind: "anime", powers: ["Breathing or blood art", "Swordsmanship", "Stamina", "Regeneration", "Senses"], body: 0.7, hax: 0.7, raw: anime.DEMONSLAYER },
-  { id: "jjk", name: "Jujutsu Kaisen", kind: "anime", powers: ["Cursed energy", "Innate technique", "Domain expansion", "Reverse cursed technique", "Hand to hand"], body: 0.83, hax: 0.96, raw: anime.JJK },
-  { id: "opm", name: "One Punch Man", kind: "anime", powers: ["Special power", "Fighting skill", "Growth", "Threat level", "Willpower"], body: 0.97, hax: 0.86, raw: anime.OPM },
-  { id: "mha", name: "My Hero Academia", kind: "anime", powers: ["Quirk power", "Quirk control", "Versatility", "Rescue work", "Plus ultra"], body: 0.8, hax: 0.85, raw: anime.MHA },
-  { id: "hxh", name: "Hunter x Hunter", kind: "anime", powers: ["Nen capacity", "Nen mastery", "Hatsu", "Stealth", "Resolve"], body: 0.79, hax: 0.9, raw: anime.HXH },
-  { id: "marvel", name: "Marvel", kind: "comics", powers: ["Fighting skill", "Energy projection", "Gear", "Healing", "Willpower"], body: 0.99, hax: 1, raw: comics.MARVEL },
-  { id: "dc", name: "DC", kind: "comics", powers: ["Fighting skill", "Energy projection", "Gear", "Willpower", "Prep time"], body: 1, hax: 1, raw: comics.DC },
-  { id: "comics", name: "Other comics", kind: "comics", powers: ["Fighting skill", "Gear", "Healing", "Brutality"], body: 0.95, hax: 0.97, raw: comics.COMICS },
+  { id: "naruto", name: "Naruto", kind: "anime", powers: [
+      ["Chakra", "Reserves and staying power"],
+      ["Eyes", "Sharingan, Byakugan, Rinnegan, or sensing without them"],
+      ["Clan", "Bloodline and clan techniques"],
+      ["Ninjutsu", "Range and mastery of jutsu"],
+      ["Genjutsu", "Casting illusions and breaking them"],
+      ["Taijutsu", "Hand-to-hand fighting"],
+      ["Summoning", "What answers the call, tailed beasts included"],
+      ["Medical ninja", "Healing the team"],
+      ["Sensei", "Who they trained, and how well"],
+    ], body: 0.91, hax: 0.94, raw: anime.NARUTO },
+  { id: "bleach", name: "Bleach", kind: "anime", powers: [
+      ["Reiatsu", "Spiritual pressure"],
+      ["Swordsmanship", "Skill with a blade in hand"],
+      ["Shikai", "First release. Soul Reapers only"],
+      ["Bankai", "Final release. No bankai shown, no score"],
+      ["Resurrección", "Released form. Arrancar only"],
+      ["Quincy powers", "Schrift, Vollständig and reishi control"],
+      ["Kido", "Spells and barriers"],
+      ["Healing", "Putting teammates back together"],
+      ["Sensei", "Training the next one up"],
+    ], body: 0.92, hax: 0.96, raw: anime.BLEACH },
+  { id: "dragonball", name: "Dragon Ball Super", kind: "anime", powers: [
+      ["Power level", "Raw output at full power"],
+      ["Ki control", "Precision, sensing and efficiency"],
+      ["Transformation", "Best form they reach"],
+      ["Signature move", "Kamehameha, Final Flash, Hakai and the rest"],
+      ["Martial arts", "Technique without the ki"],
+      ["Potential", "How far they can still climb"],
+      ["Regeneration", "Coming back from pieces"],
+      ["Sensei", "Training others"],
+    ], body: 1, hax: 0.92, raw: anime.DRAGONBALL },
+  { id: "onepiece", name: "One Piece", kind: "anime", powers: [
+      ["Devil Fruit", "The fruit and how well it's mastered"],
+      ["Armament haki", "Hardening, Ryuo and coated attacks"],
+      ["Observation haki", "Reading attacks and seeing ahead"],
+      ["Conqueror's haki", "Only those born with it score"],
+      ["Weapon skill", "Swords, guns, staffs and slingshots"],
+      ["Bounty", "Price on their head, or rank in the Marines"],
+      ["Willpower", "Getting back up"],
+      ["First mate", "The right hand every captain needs"],
+      ["Ship's doctor", "Keeping the crew alive"],
+    ], body: 0.9, hax: 0.88, raw: anime.ONEPIECE },
+  { id: "jojo", name: "JoJo's Bizarre Adventure", kind: "anime", powers: [
+      ["Stand power", "How hard the Stand hits"],
+      ["Stand speed", "How fast it acts, time stop included"],
+      ["Stand range", "How far it reaches"],
+      ["Stand precision", "Fine control under pressure"],
+      ["Potential", "New Acts, Requiem and evolution"],
+      ["Golden heart", "Resolve and doing what's right"],
+      ["Hamon & Spin", "Hamon, the Spin and Pillar Man powers"],
+      ["Healing", "Closing wounds, their own or a friend's"],
+    ], body: 0.74, hax: 0.98, haxLabel: "Stand ability / hax", raw: anime.JOJO },
+  { id: "tokyorev", name: "Tokyo Revengers", kind: "anime", powers: [
+      ["Brawling", "One on one, fists only"],
+      ["Charisma", "Who follows them, and why"],
+      ["Gang", "Strength of the crew behind them"],
+      ["Loyalty", "Would they ever switch sides"],
+      ["Vice captain", "Holding the gang together as number two"],
+      ["Dirty fighting", "Weapons, ambushes and numbers"],
+      ["Willpower", "Staying on their feet"],
+      ["Dark impulse", "What happens when they snap"],
+    ], body: 0.42, hax: 0.4, raw: anime.TOKYOREV },
+  { id: "demonslayer", name: "Demon Slayer", kind: "anime", powers: [
+      ["Breathing style", "Mastery of their breathing"],
+      ["Swordsmanship", "Skill with a nichirin blade"],
+      ["Hashira", "Rank and standing in the Corps"],
+      ["Slayer mark", "Awakening the mark"],
+      ["Transparent world", "Seeing through the body"],
+      ["Blood demon art", "Demons only"],
+      ["Twelve Kizuki", "Rank among Muzan's demons"],
+      ["Regeneration", "Growing back"],
+      ["Senses", "Smell, hearing, sight or touch"],
+    ], body: 0.7, hax: 0.7, raw: anime.DEMONSLAYER },
+  { id: "jjk", name: "Jujutsu Kaisen", kind: "anime", powers: [
+      ["Cursed energy", "Reserves and output"],
+      ["Cursed technique", "The innate technique itself"],
+      ["Domain expansion", "A complete domain wins this"],
+      ["Reverse cursed technique", "Healing with positive energy"],
+      ["Black Flash", "Landing it, and how often"],
+      ["Hand to hand", "Close combat"],
+      ["Cursed tools", "Weapons and how they use them"],
+      ["Sorcerer grade", "Grade four up to special"],
+      ["Cursed spirit", "How much of a curse they are"],
+    ], body: 0.83, hax: 0.96, raw: anime.JJK },
+  { id: "opm", name: "One Punch Man", kind: "anime", powers: [
+      ["Hero rank", "Standing in the Hero Association"],
+      ["Disaster level", "The threat they'd be rated as"],
+      ["Martial arts", "Trained technique"],
+      ["Psychic power", "Espers and energy"],
+      ["Tech", "Cyborg parts, robots and gadgets"],
+      ["Limit break", "Growing past their limiter"],
+      ["Regeneration", "Recovering from anything"],
+      ["Willpower", "Standing up when it's hopeless"],
+    ], body: 0.97, hax: 0.86, raw: anime.OPM },
+  { id: "mha", name: "My Hero Academia", kind: "anime", powers: [
+      ["Quirk power", "Peak output"],
+      ["Quirk control", "Precision without hurting themselves"],
+      ["Quirk versatility", "How many ways it can be used"],
+      ["Quirk awakening", "How far the quirk has evolved"],
+      ["Combat skill", "Fighting on technique"],
+      ["Hero ranking", "Billboard standing or promise. Villains score low"],
+      ["Rescue work", "Getting people out safely"],
+      ["Plus ultra", "Going past the limit"],
+      ["Mentor", "Raising the next generation"],
+    ], body: 0.8, hax: 0.85, raw: anime.MHA },
+  { id: "hxh", name: "Hunter x Hunter", kind: "anime", powers: [
+      ["Aura", "Reserves and output"],
+      ["Aura control", "Ten, Zetsu, Ren, Gyo, Ko and En"],
+      ["Hatsu", "Their own Nen ability"],
+      ["Enhancement", "Strengthening the body"],
+      ["Transmutation", "Changing what aura is like"],
+      ["Conjuration", "Making objects from aura"],
+      ["Specialization", "Specialists only"],
+      ["Manipulation", "Controlling people and things"],
+      ["Emission", "Sending aura out"],
+    ], body: 0.79, hax: 0.9, raw: anime.HXH },
+  { id: "marvel", name: "Marvel", kind: "comics", powers: [
+      ["Fighting skill", "Hand-to-hand technique"],
+      ["Magic", "Sorcery and mystic power"],
+      ["Mutant gift", "The X-gene. Mutants only"],
+      ["Cosmic power", "Energy on a cosmic scale"],
+      ["Tech & gear", "Suits, weapons and artifacts"],
+      ["Healing factor", "Recovering mid-fight"],
+      ["Willpower", "Refusing to stay down"],
+      ["Worthiness", "Would the hammer move"],
+    ], body: 0.99, hax: 1, raw: comics.MARVEL },
+  { id: "dc", name: "DC", kind: "comics", powers: [
+      ["Fighting skill", "Hand-to-hand technique"],
+      ["Detective work", "Solving it before the fight"],
+      ["Prep time", "Give them a week"],
+      ["Gadgets", "Gear, rings and artifacts"],
+      ["Magic", "Sorcery and divine power"],
+      ["Energy projection", "Heat vision, constructs and blasts"],
+      ["Willpower", "What a power ring looks for"],
+      ["Fear factor", "Who villains and heroes dread"],
+    ], body: 1, hax: 1, raw: comics.DC },
+  { id: "comics", name: "Other comics", kind: "comics", powers: [
+      ["Fighting skill", "Hand-to-hand technique"],
+      ["Weapons", "Blades, guns and gear"],
+      ["Healing factor", "Recovering mid-fight"],
+      ["Flight", "Speed and control in the air"],
+      ["Brutality", "How far they'll go"],
+      ["Willpower", "Refusing to stay down"],
+    ], body: 0.95, hax: 0.97, raw: comics.COMICS },
   { id: "bluelock", name: "Blue Lock", kind: "football", powers: [], body: 1, hax: 1, raw: anime.BLUELOCK },
 ];
 export const VERSE_BY_ID = new Map(VERSES.map((v) => [v.id, v]));
@@ -102,7 +233,7 @@ export const MIN_CATEGORIES = 3;
 export const REROLL_OPTIONS = [0, 1, 2, 3, 5, 8];
 export const TEAM_SIZES = [3, 4, 5, 6, 8];
 export const FICTION_DEFAULTS: FictionSettings = {
-  verses: ids("anime"),
+  verses: ["naruto"],
   off: [],
   rerolls: 3,
   judge: "stats",
@@ -115,6 +246,7 @@ export interface Category {
   label: string;
   /** One of the verse's own powers. */
   power?: boolean;
+  hint?: string;
 }
 
 /** Every category these verses offer, in draft order. */
@@ -123,7 +255,7 @@ export function allCategories(verses: string[]): Category[] {
   const only = verses.length === 1 ? VERSE_BY_ID.get(verses[0]) : undefined;
   return [
     ...FIGHT.slice(0, 7).map((key) => ({ key: key as string, label: key === "hax" && only?.haxLabel ? only.haxLabel : FIGHT_LABEL[key] })),
-    ...(only?.powers ?? []).map((label, i) => ({ key: `p${i}`, label, power: true })),
+    ...(only?.powers ?? []).map(([label, hint], i) => ({ key: `p${i}`, label, hint, power: true })),
     { key: "support1", label: "Support 1" },
     { key: "support2", label: "Support 2" },
   ];
@@ -276,7 +408,8 @@ export function settle(rows: FightRow[], order: string[], scoring: FightCard["sc
   const points: Record<string, number> = Object.fromEntries(order.map((p) => [p, 0]));
   const settled = rows.map((row) => {
     const top = Math.max(...order.map((p) => row.cells[p].value));
-    const winners = order.filter((p) => row.cells[p].value === top);
+    // Nobody wins a category that nobody could fill (0 v 0).
+    const winners = top > 0 ? order.filter((p) => row.cells[p].value === top) : [];
     for (const w of winners) points[w]++;
     return { ...row, winners };
   });

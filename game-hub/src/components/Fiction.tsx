@@ -17,7 +17,7 @@ import {
 } from "@/lib/fiction";
 import { getItem, SNAKE_TURN } from "@/lib/items";
 import type { Member, Mode, Room, Settings } from "@/lib/types";
-import { Seg, Toggle } from "./ImposterSetup";
+import { Seg } from "./ImposterSetup";
 import { Avatar, Rating } from "./ui";
 
 type Run = (a: string, extra?: Record<string, unknown>) => Promise<boolean>;
@@ -27,6 +27,13 @@ const MODES: { id: Mode; Icon: typeof Swords; name: string; text: string }[] = [
   { id: "auction", Icon: Gavel, name: "Auction", text: "Bid on one character at a time, then fit them into your categories." },
   { id: "teams", Icon: Users, name: "Teams", text: "Bid for a whole squad. Every fighter counts with their overall rating." },
 ];
+
+const GROUPS = [
+  { kind: "anime", label: "Anime" },
+  { kind: "comics", label: "Comics" },
+  { kind: "football", label: "Football special" },
+] as const;
+const COUNTS = Object.fromEntries(VERSES.map((v) => [v.id, fighterPool({ ...FICTION_DEFAULTS, verses: [v.id] }).length]));
 
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
 
@@ -55,7 +62,8 @@ export function FictionSetup({
     if (next.length) setVerses(next);
   };
 
-  const blueLock = f.verses[0] === "bluelock";
+  const [mixOpen, setMixOpen] = useState(false);
+  const mixing = mixOpen || f.verses.length > 1;
   const cats = allCategories(f.verses);
   const on = categories(f);
   const teams = s.mode === "teams";
@@ -70,11 +78,18 @@ export function FictionSetup({
         type="button"
         key={c.key}
         aria-pressed={active}
-        className={`chip ${active ? "on" : ""}`}
+        className={`${c.hint ? "power-card" : "chip"} ${active ? "on" : ""}`}
         disabled={active && on.length <= MIN_CATEGORIES}
         onClick={() => setF({ off: active ? [...f.off, c.key] : f.off.filter((k) => k !== c.key) })}
       >
-        {c.label}
+        {c.hint ? (
+          <>
+            <b>{c.label}</b>
+            <span className="tiny">{c.hint}</span>
+          </>
+        ) : (
+          c.label
+        )}
       </button>
     );
   };
@@ -86,31 +101,47 @@ export function FictionSetup({
           <div className="opt-label grow">Who&apos;s fighting</div>
           <span className="tiny dim mono">{pool} characters</span>
         </div>
-        <div className="wrap-row">
-          {POOLS.map((p) => (
-            <button type="button" key={p.label} aria-pressed={same(p.verses, f.verses)} className={`chip ${same(p.verses, f.verses) ? "on" : ""}`} onClick={() => setVerses(p.verses)}>
-              {p.label}
-            </button>
-          ))}
-        </div>
-        {(["anime", "comics"] as const).map((kind) => (
-          <div key={kind}>
-            <div className="label" style={{ marginBottom: 8 }}>{kind === "anime" ? "Anime" : "Comics"}</div>
-            <div className="wrap-row">
-              {VERSES.filter((v) => v.kind === kind).map((v) => (
-                <button type="button" key={v.id} aria-pressed={f.verses.includes(v.id)} className={`chip ${f.verses.includes(v.id) ? "on" : ""}`} onClick={() => toggleVerse(v.id)}>
-                  {v.name}
+        <div><Seg
+          value={mixing ? "mix" : "one"}
+          options={["one", "mix"] as const}
+          fmt={(v) => (v === "one" ? "One verse" : "Mix verses")}
+          onPick={(v) => {
+            setMixOpen(v === "mix");
+            if (v === "mix" && !mixing) setVerses(POOLS[0].verses);
+            if (v === "one" && f.verses.length > 1) setVerses([f.verses[0]]);
+          }}
+        /></div>
+        {mixing && (
+          <div className="wrap-row">
+            {POOLS.filter((p) => p.verses.length > 1).map((p) => (
+              <button type="button" key={p.label} aria-pressed={same(p.verses, f.verses)} className={`chip ${same(p.verses, f.verses) ? "on" : ""}`} onClick={() => setVerses(p.verses)}>
+                {p.label}
+              </button>
+            ))}
+          </div>
+        )}
+        {GROUPS.filter((g) => !mixing || g.kind !== "football").map((g) => (
+          <div key={g.kind}>
+            <div className="label" style={{ marginBottom: 8 }}>{g.label}</div>
+            <div className="tile-grid">
+              {VERSES.filter((v) => v.kind === g.kind).map((v) => (
+                <button
+                  type="button"
+                  key={v.id}
+                  aria-pressed={f.verses.includes(v.id)}
+                  className={`verse-tile ${f.verses.includes(v.id) ? "on" : ""}`}
+                  onClick={() => (mixing ? toggleVerse(v.id) : setVerses([v.id]))}
+                >
+                  <b>{v.name}</b>
+                  <span className="tiny mono">{COUNTS[v.id]}</span>
                 </button>
               ))}
             </div>
           </div>
         ))}
-        <Toggle
-          on={blueLock}
-          label="Blue Lock special"
-          hint="Manga strikers on football stats. Can't be mixed with other verses."
-          onClick={() => setVerses(blueLock ? FICTION_DEFAULTS.verses : ["bluelock"])}
-        />
+        <p className="tiny dim" style={{ margin: 0 }}>
+          {mixing ? "Tap verses to add or remove them." : "Tap one to draft from it. Each verse brings its own categories."}
+        </p>
       </div>
 
       <div className="setup-section">
@@ -121,8 +152,8 @@ export function FictionSetup({
         <div className="wrap-row">{cats.filter((c) => !c.power).map(catChip)}</div>
         {only && only.powers.length > 0 && (
           <div>
-            <div className="label" style={{ marginBottom: 8 }}>{only.name} powers</div>
-            <div className="wrap-row">{cats.filter((c) => c.power).map(catChip)}</div>
+            <div className="label" style={{ marginBottom: 8 }}>{only.name} categories</div>
+            <div className="tile-grid powers">{cats.filter((c) => c.power).map(catChip)}</div>
           </div>
         )}
         <p className="tiny dim" style={{ margin: 0 }}>

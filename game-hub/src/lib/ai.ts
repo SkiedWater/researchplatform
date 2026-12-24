@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { FOOTBALLER_BY_ID } from "./football";
 import { NATIONS } from "./data/clubs";
-import { fightResult, statRows, VERSE_BY_ID } from "./fiction";
+import { allCategories, fightResult, statRows, VERSE_BY_ID } from "./fiction";
 import { getItem, slotFit } from "./items";
 import type { Item, JudgeResult, PanelReport, Room, TeamVerdict } from "./types";
 
@@ -441,6 +441,7 @@ export async function aiFight(room: Room): Promise<JudgeResult> {
     ? d.order.map((pid) => `Team ${letter(pid)}: ${d.teams[pid].map((p) => who(p?.itemId)).join("; ")}`)
     : rows.map((r) => `${r.label}: ${d.order.map((pid) => `${letter(pid)} = ${who(r.cells[pid].itemId)}`).join(" | ")}`);
   const football = s.verses[0] === "bluelock";
+  const meaning = new Map(allCategories(s.verses).map((c) => [c.key, c.hint]));
   const out = await ask({
     maxTokens: 6000,
     schema: FightSchema,
@@ -453,6 +454,8 @@ Teams: ${d.order.map((pid) => `${letter(pid)} = ${room.members.find((m) => m.id 
 ${lines.join("\n")}
 
 Categories, in order: ${rows.map((r) => r.label).join(", ")}
+${rows.flatMap((r) => (meaning.get(r.key) ? [`${r.label} means: ${meaning.get(r.key)}`] : [])).join("\n")}
+A character who doesn't have what a category asks for (no bankai, no Devil Fruit, not a demon) scores near 0 in it.
 Deliver:
 - categories: one entry per category above, exact name, same order. scores: 0-100 for every team letter, judging ${teams ? "the whole team in that category" : "only the character placed there, only in that category"}. Avoid ties. note: one short sentence on why the best one wins it.
 - headline: one line on how the fight went. Do not name an overall winner.

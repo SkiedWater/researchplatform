@@ -51,11 +51,25 @@ test("verse powers only exist in single-verse drafts, and Blue Lock never mixes"
   assert.deepEqual(F.sanitizeFiction({ verses: ["made-up"], off: ["nope"] }).off, []);
 });
 
+test("having a verse's power is what scores in its category", () => {
+  const score = (verse, name, label) => {
+    const cat = F.allCategories([verse]).find((c) => c.label === label);
+    return F.statOf(F.FIGHTERS.find((f) => f.verse === verse && f.name === name), cat.key, false);
+  };
+  assert.equal(score("bleach", "Ulquiorra Cifer", "Bankai"), 0);
+  assert.ok(score("bleach", "Ulquiorra Cifer", "Resurrección") > 90);
+  assert.equal(score("demonslayer", "Doma", "Hashira"), 0);
+  assert.ok(score("jjk", "Yuji Itadori", "Black Flash") > score("jjk", "Satoru Gojo", "Black Flash"));
+  assert.equal(score("hxh", "Isaac Netero", "Specialization"), 0);
+  assert.equal(score("onepiece", "Roronoa Zoro", "Devil Fruit"), 0);
+  assert.ok(score("dc", "Batman", "Prep time") > 95 && score("marvel", "Captain America", "Worthiness") > 95);
+});
+
 test("team ratings fold verse powers into power / hax", () => {
   const s = F.sanitizeFiction({ verses: ["naruto"] });
   const rows = F.teamStats(s);
   assert.equal(rows.length, 8);
-  assert.deepEqual(rows.find((r) => r.key === "hax").keys, ["hax", "p0", "p1", "p2", "p3", "p4"]);
+  assert.deepEqual(rows.find((r) => r.key === "hax").keys, ["hax", ...F.VERSE_BY_ID.get("naruto").powers.map((_, i) => `p${i}`)]);
 });
 
 test("the two scoring rules can crown different winners", () => {
@@ -64,6 +78,7 @@ test("the two scoring rules can crown different winners", () => {
   assert.equal(F.settle(rows, ["a", "b"], "points", false).ranking[0], "a");
   assert.equal(F.settle(rows, ["a", "b"], "total", false).ranking[0], "b");
   assert.deepEqual(F.settle([rows[0], { ...rows[1], cells: cell(9, 9) }], ["a", "b"], "points", false).points, { a: 2, b: 1 });
+  assert.deepEqual(F.settle([{ ...rows[0], cells: cell(0, 0) }], ["a", "b"], "points", false).points, { a: 0, b: 0 });
 });
 
 test("snake: dealt characters, limited rerolls, final placements", () => {
@@ -94,6 +109,9 @@ test("every verse, mode and a full table can finish a draft and be scored", () =
       assert.ok(full(r), `${v.id} ${mode} left a hole or a repeat`);
       const res = F.fightResult(r, { by: "stats", rows: F.statRows(r) });
       assert.equal(res.ranking.length, 8);
-      for (const row of res.fight.rows) assert.ok(row.winners.length && Object.values(row.cells).every((c) => Number.isFinite(c.value)));
+      for (const row of res.fight.rows) {
+        const values = Object.values(row.cells).map((c) => c.value);
+        assert.ok(values.every(Number.isFinite) && row.winners.length > 0 === values.some((v) => v > 0));
+      };
     }
 });
